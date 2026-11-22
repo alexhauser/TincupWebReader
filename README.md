@@ -1,2 +1,125 @@
-# TincupWebReader
-A web-based NNTP newsgroup reader.
+# Tincup Web Reader
+
+A web-based NNTP newsgroup reader for desktop and mobile browsers. It is the web companion of
+the *Tincup Newsreader* Android app: subscriptions and read/unread state live on your own server,
+so every device sees the same state.
+
+- **Reading:** threaded group view (tree order), unread counters per group, thread and server, hide read,
+  mark read/unread per article, thread, group or server, next-unread navigation, keyboard shortcuts
+  (press `?`), swipe navigation on phones.
+- **Message display:** MIME (multipart, base64, quoted-printable, any charset), RFC 2047 headers,
+  format=flowed, quote colouring, link detection, "remove excess line breaks", raw source view,
+  sanitised HTML parts, inline images and attachments, yEnc and uuencode decoding.
+- **Posting:** new posts, replies (Followup-To aware), cross-posting, signature, attachments,
+  format=flowed output, automatic draft saving.
+- **Multiple servers per user:** TLS, STARTTLS, authentication, per-server identity, colour and sync interval.
+  NNTP passwords are stored encrypted.
+- **Background sync:** a cron job fetches new headers. Bodies are loaded on demand and cached.
+- **Accounts:** you plus invited users, password + optional TOTP two-factor login with recovery codes,
+  session management, API tokens for other clients (see [docs/api.md](docs/api.md)).
+- **Interface:** English and German, light and dark theme, installable as a PWA.
+
+## Architecture
+
+| Part | Technology |
+|---|---|
+| Backend | PHP ≥ 8.1, no framework, PDO (MySQL/MariaDB in production, SQLite for development) — `backend/` |
+| Frontend | Svelte 5 + TypeScript + Vite single-page app — `frontend/`, built into `backend/public/` |
+| Sync | `backend/bin/sync.php` run by cron |
+
+The document root is `backend/public/`. Everything else (code, config, vendor) stays outside of it.
+
+## Local development
+
+Requirements: PHP 8.1+ (extensions pdo_sqlite or pdo_mysql, openssl, mbstring, iconv), Composer, Node.js 20+.
+
+```bash
+cd backend
+composer install
+cp config/config.example.php config/config.php
+php bin/generate-key.php            # put the output into config.php as app_key
+# in config.php: use the SQLite dsn and set 'secure_cookies' => false
+php bin/migrate.php
+php bin/create-user.php --email=me@example.com --name="Me" --admin
+php -S 127.0.0.1:8080 -t public dev-router.php
+
+cd ../frontend
+npm install
+npm run dev                          # http://localhost:5173 (proxies /api to :8080)
+```
+
+Tests: `cd backend && vendor/bin/phpunit` and `cd frontend && npm test`.
+Quick NNTP connectivity check: `php bin/nntp-check.php --host=news.example.com --security=tls --group=some.group`.
+
+## Installation on shared hosting with FTP only (e.g. Artfiles)
+
+No SSH is needed. Everything that would normally run on the server's command line (database
+migrations, creating the first account, password recovery, cron) works over HTTPS and is protected by
+random tokens in `config.php`.
+
+Requirements: PHP 8.1+ with MySQL/MariaDB, FTP access and outbound connections to your news server(s)
+on the host. PHP 8.1+ with the curl extension, Composer and Node.js 20+ on your computer.
+
+Directory layout on the server (paths as shown in the FTP client):
+
+| Path | Content |
+|---|---|
+| `/hausers.cc/tincupwebreader/www` | Document root of the subdomain: the web app and `index.php` |
+| `/hausers.cc/tincupwebreader/app` | Code, `config/config.php`, `var/`. Not reachable from the web |
+
+1. **Subdomain:** in the Artfiles DCP, create the subdomain (e.g. `nntp.hausers.cc`) with the document
+   root `/hausers.cc/tincupwebreader/www`, and enable HTTPS (Let's Encrypt) for it. The app redirects
+   all requests to HTTPS.
+2. **Database:** create a MySQL database and user in the DCP and note host, database name, user and password.
+3. **Deployment settings:** copy `deploy/deploy.env.example` to `deploy/deploy.env` and fill in the FTP
+   host and user. Check that it works: `php deploy/deploy.php check`.
+4. **Production config:** run `php deploy/deploy.php`. The first run only creates
+   `deploy/config.production.php` with a new `app_key`, `setup_token` and `cron_token`, then stops.
+   Enter the database settings (`dsn`, `user`, `password`) in that file.
+   **Back up this file.** Without `app_key`, the stored NNTP passwords and TOTP secrets cannot be
+   decrypted. It is git-ignored and uploaded as `app/config/config.php` with every deployment.
+5. **Deploy:** run `php deploy/deploy.php` again. It builds the frontend, installs the production
+   Composer dependencies, uploads all files via FTP (TLS) and runs the database migrations through
+   `https://<site>/api/setup/migrate`. It also prints warnings about missing PHP extensions.
+6. **First account:** open the site. As long as no account exists, it shows a setup form. Enter the
+   `setup_token` from `config.production.php` and create your administrator account. Then enable
+   two-factor authentication under *Settings → Security*, add your news server and subscribe to groups.
+   Invite others under *Settings → Administration*.
+7. **Cron:** new headers are fetched by a cron job every 5–10 minutes. Either create a DCP cronjob
+   that calls the URL
+
+   ```
+   https://nntp.hausers.cc/api/cron?token=<cron_token>
+   ```
+
+   or, if the DCP can run PHP scripts, the script `/hausers.cc/tincupwebreader/app/bin/sync.php`.
+   An external service such as cron-job.org can also call the URL. Each server is synced according
+   to its own interval. One URL run uses at most `cron_budget` seconds (default 45, automatically
+   kept below PHP's `max_execution_time`) and continues on the next run. Old cache entries are purged
+   once a day (`retention_days`, `body_retention_days`).
+
+**Updates:** run `php deploy/deploy.php` again. Only changed files are uploaded (a manifest with file
+hashes is kept in `app/.deploy-manifest.json`), files that no longer exist are deleted, and pending
+migrations are applied. Options: `--skip-build`, `--dry-run` (only list the changes), `--full`
+(upload everything, e.g. after files were changed or deleted by hand on the server).
+
+**Forgot your password?** Run
+`php deploy/deploy.php reset-password --email=you@example.com [--disable-totp]`.
+It uses the `setup_token`. All sessions of that account are logged out.
+
+To disable the HTTP setup and cron endpoints, empty `setup_token` or `cron_token`.
+
+With SSH access, the scripts in `bin/` (`migrate.php`, `create-user.php`, `invite.php`,
+`reset-password.php`, `sync.php`, `nntp-check.php`) can be used instead.
+
+## Security notes
+
+- Login is throttled per account and IP. Sessions use HttpOnly/SameSite cookies, and every
+  state-changing request needs a CSRF token.
+- TOTP secrets and NNTP passwords are encrypted with AES-256-GCM using `app_key`.
+- HTML message parts are sanitised (DOMPurify) and rendered in a sandboxed iframe without scripts.
+  Remote images are blocked by the Content-Security-Policy.
+- `setup_token` and `cron_token` are 256-bit random values compared in constant time. The setup
+  form can only create an account while no account exists. Keep the cron URL private (it can only
+  trigger a sync).
+- Attachments are served with `nosniff`, a sandboxing CSP, and as downloads (except common image types).

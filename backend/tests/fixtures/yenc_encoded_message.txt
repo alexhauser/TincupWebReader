@@ -1,0 +1,25 @@
+Path: news.test.com!.
+From: Test <test@test.com>
+Newsgroups: test.test
+Subject: Testing uuencode
+Date: Wed, 14 Feb 2024 23:06:19 -0600
+Archive: no
+Message-ID: <uqk64b$1kgd$1@test>
+User-Agent: WinVN 0.99.18.0 (x86 64bit)
+X-No-Archive: yes
+
+Some body text
+
+=ybegin line=128 size=10 name=Test.txt 
+~J£o˜K
+=yend size=10 crc32=602D0973
+
+Some more body text
+
+=ybegin line=128 size=584 name=testfile.txt 
+£o˜JWJ~“–JR[S74k}mssdJ\__XXZ74)('&%$#"! =M=J=I=@ÿşıüûúùø÷öõôóòñğïîíìëêéèçæåäãâáàßŞİÜÛÚÙØ×ÖÕÔÓÒ
+ÑĞÏÎÍÌËÊÉÈÇÆÅÄÃÂÁÀ¿¾½¼»º¹¸·¶µ´³²±°¯®­¬«ª©¨§¦¥¤£¢¡ Ÿœ›š™˜—–•”“’‘Œ‹Š‰ˆ‡†…„ƒ‚€~}|{zyxwvutsrqponmlkjihgfedcba`_^]\[ZYXWVUTSR
+QPONMLKJIHGFEDCBA@?>=}<;:9876543210/=n-,+*74k}mssdJZXX\__74*+,-=n/0123456789:;<=}>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijkl
+mnopqrstuvwxyz{|}~€‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëì
+íîïğñòóôõö÷øùúûüışÿ=@=I=J=M !"#$%&'()74o˜J™J~“–74
+=yend size=584 crc32=ded29f4f 

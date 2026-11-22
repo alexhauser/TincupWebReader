@@ -1,0 +1,23 @@
+Path: news.test.com!.
+From: Test <test@test.com>
+Newsgroups: test.test
+Subject: Testing uuencode
+Date: Wed, 14 Feb 2024 23:06:19 -0600
+Archive: no
+Message-ID: <uqk64b$1kgd$1@test>
+User-Agent: WinVN 0.99.18.0 (x86 64bit)
+X-No-Archive: yes
+
+Test body text
+
+begin 644 wikipedia-url.txt
+::'1T<#HO+W=W=RYW:6MI<&5D:6$N;W)G#0H`
+`
+end
+
+Here comes some more body...
+
+begin 0744 text_number_two.txt
+/5&5S="!N=6UB97(@='=O
+`
+end

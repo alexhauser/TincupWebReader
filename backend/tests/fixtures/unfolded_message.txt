@@ -1,0 +1,43 @@
+Gang,
+
+It occurred to me last evening that by the time I have the benchmarking system running for everyone one test, this thing will be close to finished.
+
+Everything is interconnected, and one thing led to another.
+
+I said earlier that in order for the benchmark to be able to read sectors from the drive it would need to have a lot of the system rewritten and running. That's turning out to be more true than I realized at the time. One thing leads to another, and I've been busily following those leads.
+
+A very useful thing has been that I know what lies next beyond v6.1. That's coloring many of the decisions I'm making along the way. So I'm not really writing just for this, but also for a near-term future where we're joined by USB and NVMe. SpinRite will have an architecture that's ready to accept them.
+
+Yesterday, I came up with a slick encapsulation for SpinRite's IO work: a single function that replaces all of the scattered IO throughout SpinRite. The problem was, that sometimes SpinRite needs to use segment:offset buffers in low memory and sometimes it's able to use a linear buffer in high memory. And in order to offload low memory, some working buffers that used to be in low memory can now be moved into high memory.
+
+Each drive can be one of five different access classes:
+
+1. BIOS only. (a)(d)
+2. Extended BIOS without hardware access details. (b)(e)
+3. Extended BIOS =with= hardware access details. (c)(e)
+4. SATA/ATA on PCI with Bus Mastering. (c)(f)
+5. SATA/AHCI on PCI. (c)(f)
+
+And, as shown with the note letters above, several of those classes have sub-class access feature variations:
+
+a: Limited to max CHS size (28 bits): 137 GB.
+b: Potentially any size drive.
+c: Access to entire drive plus SMART & Log data.
+d: Segmented memory transfers only.
+e: Possible use of large sector count tranfsers and linear RAM.
+f: 16MB (32k sector) transfers to high memory.
+
+I already had the concept of "selecting a drive into context" which has traditionally been shown by SpinRite's "Selecting Drive for Use" screen. That concept has matured significantly to become much more generalized, flexible and comprehensive.
+
+Yesterday I realized that all of SpinRite's data transfer work could be merged into just three generic types: Transfer to/from a single sector buffer, transfer to/from a single sector scratch buffer, transfer to/from a track buffer.
+
+In each instance, the location of the buffer, the means of performing the transfer and of obtaining the results will depend upon the drive that's currently "in contex", the details of that specific drive and the hosting system's BIOS features. So this function, named "IO" will encapsulate all of those specifics.
+I call it with a function code to specify the type of transfer I want. It obtains the starting sector number, which is now 64- bits, from global memory and the length of the transfer is implied by the operation (single sector or entire track) and by the specific drive's characteristics.
+
+There will also be a generic "MOVE" function to move data between the sector buffer and the track buffer, where the location of the buffers is similarly abstracted.
+
+SpinRite never had, nor needed, anything like this before since until v6 everything ran through the BIOS exclusively, and at v6 the BIOS was only bypassed for a small subset of special case accesses. The beauty of this abstraction is that it cleanly divides the drive characterization -- which populates the drive features database -- and all subsequent drive access IO, from the logical operations parts of SpinRite. And, moving forward into the future, when things like subtle read-timing features are added, the functions offered by that single "IO" function can be augmented.
+
+--
+________________________________________________________________
+/Steve.   https://www.grc.com/dev/spinrite/Capture-And-Share.zip

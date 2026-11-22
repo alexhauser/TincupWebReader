@@ -1,0 +1,16 @@
+/backend/vendor/
+/backend/config/config.php
+/backend/var/*
+!/backend/var/.gitkeep
+/backend/public/assets/
+/backend/public/index.html
+/backend/public/sw.js
+/backend/public/manifest.webmanifest
+/backend/public/icons/
+/frontend/node_modules/
+/frontend/dist/
+/deploy/deploy.env
+/deploy/config.production.php
+.phpunit.result.cache
+/backend/.phpunit.cache/
+*.sqlite

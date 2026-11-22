@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Test fixtures are raw NNTP/MIME data with CRLF line endings - keep byte-exact
+backend/tests/fixtures/** -text

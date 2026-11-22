@@ -1,0 +1,389 @@
+// Central application state (Svelte 5 runes).
+import { api, ApiError, setCsrfToken, setUnauthenticatedHandler } from './api'
+import { setLanguage, t } from './i18n'
+import type { Article, Group, Prefs, Server, SessionInfo, SyncResult, ThreadItem, ThreadSummary, User } from './types'
+
+export interface Toast {
+  id: number
+  text: string
+  kind: 'info' | 'error'
+  action?: { label: string; run: () => void }
+}
+
+export interface ConfirmRequest {
+  message: string
+  buttons: { label: string; value: string; primary?: boolean; danger?: boolean }[]
+  resolve: (value: string | null) => void
+}
+
+const PAGE = 100
+
+class Store {
+  // session
+  ready = $state(false)
+  authenticated = $state(false)
+  mfaPending = $state(false)
+  setupRequired = $state(false)
+  setupEnabled = $state(false)
+  user = $state<User | null>(null)
+  prefs = $state<Prefs>({
+    theme: 'system', language: 'auto', hideRead: false, threadSort: 'date', textSize: 15, reflow: false,
+    preferHtml: false, showImages: true, monoFont: false, navBarExpanded: false, activeServerId: null,
+    activeGroupId: null, collapsedServers: [],
+  })
+  version = $state('')
+
+  // data
+  servers = $state<Server[]>([])
+  groups = $state<Group[]>([])
+  groupsLoaded = $state(false)
+
+  threadsGroupId = $state<number | null>(null)
+  threads = $state<ThreadSummary[]>([])
+  threadsTotal = $state(0)
+  threadsLoading = $state(false)
+  threadsError = $state<string | null>(null)
+
+  threadRoot = $state<string | null>(null)
+  threadItems = $state<ThreadItem[]>([])
+  threadLoading = $state(false)
+
+  article = $state<Article | null>(null)
+  articleLoading = $state(false)
+  articleError = $state<ApiError | null>(null)
+
+  // ui
+  syncing = $state(false)
+  syncStatus = $state<string | null>(null)
+  syncError = $state<string | null>(null)
+  drawerOpen = $state(false)
+  toasts = $state<Toast[]>([])
+  confirmRequest = $state<ConfirmRequest | null>(null)
+  helpOpen = $state(false)
+  langVersion = $state(0)
+
+  private toastSeq = 0
+  private threadsRequest = 0
+  private articleRequest = 0
+
+  constructor() {
+    setUnauthenticatedHandler(() => {
+      if (this.authenticated) {
+        this.authenticated = false
+        this.user = null
+      }
+    })
+  }
+
+  // ------------------------------------------------------------------ session
+
+  async init(): Promise<void> {
+    try {
+      const s = await api.get<SessionInfo>('session')
+      this.applySession(s)
+      if (s.setupRequired) await this.loadSetupStatus()
+    } catch (e) {
+      // A fresh installation without database schema cannot answer /session yet
+      if (!(await this.loadSetupStatus())) this.toast((e as Error).message, 'error')
+    } finally {
+      this.ready = true
+    }
+  }
+
+  private async loadSetupStatus(): Promise<boolean> {
+    try {
+      const st = await api.get<{ needsSetup: boolean; setupEnabled: boolean }>('setup')
+      this.setupRequired = st.needsSetup
+      this.setupEnabled = st.setupEnabled
+      return st.needsSetup
+    } catch {
+      return false
+    }
+  }
+
+  applySession(s: SessionInfo): void {
+    this.version = s.version
+    this.authenticated = s.authenticated
+    this.mfaPending = !!s.mfaPending
+    this.user = s.user ?? null
+    if (s.prefs) {
+      this.prefs = s.prefs
+      this.applyPrefsSideEffects()
+    }
+    setCsrfToken(s.csrfToken)
+  }
+
+  async reloadSession(): Promise<void> {
+    this.applySession(await api.get<SessionInfo>('session'))
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await api.post('auth/logout')
+    } finally {
+      setCsrfToken(null)
+      this.authenticated = false
+      this.user = null
+      this.servers = []
+      this.groups = []
+      this.threads = []
+      this.article = null
+      this.groupsLoaded = false
+    }
+  }
+
+  // ------------------------------------------------------------------ prefs
+
+  applyPrefsSideEffects(): void {
+    const theme = this.prefs.theme
+    const root = document.documentElement
+    if (theme === 'system') root.removeAttribute('data-theme')
+    else root.setAttribute('data-theme', theme)
+    const before = document.documentElement.lang
+    setLanguage(this.prefs.language)
+    if (before && before !== document.documentElement.lang) this.langVersion++
+  }
+
+  async setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): Promise<void> {
+    this.prefs[key] = value
+    this.applyPrefsSideEffects()
+    try {
+      await api.put('me/prefs', { [key]: value })
+    } catch (e) {
+      this.toast((e as Error).message, 'error')
+    }
+  }
+
+  // ------------------------------------------------------------------ servers & groups
+
+  async loadServers(): Promise<void> {
+    this.servers = await api.get<Server[]>('servers')
+  }
+
+  async loadGroups(): Promise<void> {
+    this.groups = await api.get<Group[]>('groups')
+    this.groupsLoaded = true
+  }
+
+  async loadAll(): Promise<void> {
+    await Promise.all([this.loadServers(), this.loadGroups()])
+  }
+
+  server(id: number | null | undefined): Server | undefined {
+    return this.servers.find((s) => s.id === id)
+  }
+
+  group(id: number | null | undefined): Group | undefined {
+    return this.groups.find((g) => g.id === id)
+  }
+
+  serverColor(serverId: number | undefined): string {
+    return this.server(serverId)?.color ?? 'var(--accent)'
+  }
+
+  // ------------------------------------------------------------------ threads
+
+  async loadThreads(groupId: number, reset = true): Promise<void> {
+    const req = ++this.threadsRequest
+    if (reset) {
+      if (this.threadsGroupId !== groupId) {
+        this.threads = []
+        this.threadsTotal = 0
+      }
+      this.threadsGroupId = groupId
+    }
+    this.threadsLoading = true
+    this.threadsError = null
+    try {
+      const offset = reset ? 0 : this.threads.length
+      const limit = reset ? Math.max(PAGE, Math.min(this.threads.length, 500)) : PAGE
+      const res = await api.get<{ total: number; threads: ThreadSummary[] }>(`groups/${groupId}/threads`, {
+        unreadOnly: this.prefs.hideRead, sort: this.prefs.threadSort, limit, offset,
+      })
+      if (req !== this.threadsRequest) return
+      this.threads = reset ? res.threads : [...this.threads, ...res.threads]
+      this.threadsTotal = res.total
+    } catch (e) {
+      if (req === this.threadsRequest) this.threadsError = (e as Error).message
+    } finally {
+      if (req === this.threadsRequest) this.threadsLoading = false
+    }
+  }
+
+  async loadThread(groupId: number, root: string): Promise<ThreadItem[]> {
+    this.threadLoading = true
+    try {
+      const items = await api.get<ThreadItem[]>(`groups/${groupId}/thread`, { root })
+      this.threadRoot = root
+      this.threadItems = items
+      return items
+    } finally {
+      this.threadLoading = false
+    }
+  }
+
+  // ------------------------------------------------------------------ article
+
+  async openArticle(articleId: number, opts: { refetch?: boolean; html?: boolean } = {}): Promise<Article | null> {
+    const req = ++this.articleRequest
+    this.articleLoading = true
+    this.articleError = null
+    try {
+      const a = await api.get<Article>(`articles/${articleId}`, {
+        markRead: true, refetch: opts.refetch ? true : undefined, html: opts.html === undefined ? undefined : opts.html,
+      })
+      if (req !== this.articleRequest) return null
+      const wasUnread = this.isUnreadLocally(articleId)
+      this.article = a
+      if (wasUnread) this.applyReadLocally([articleId], true)
+      return a
+    } catch (e) {
+      if (req === this.articleRequest) {
+        this.article = null
+        this.articleError = e instanceof ApiError ? e : new ApiError(0, 'error', String(e))
+      }
+      return null
+    } finally {
+      if (req === this.articleRequest) this.articleLoading = false
+    }
+  }
+
+  private isUnreadLocally(articleId: number): boolean {
+    const item = this.threadItems.find((i) => i.id === articleId)
+    if (item) return !item.isRead
+    const th = this.threads.find((t) => t.articleId === articleId)
+    return th ? !th.isRead : true
+  }
+
+  // ------------------------------------------------------------------ read state
+
+  /** Updates counters locally after articles changed their read state. */
+  applyReadLocally(ids: number[], read: boolean): void {
+    const set = new Set(ids)
+    let changedInThread = 0
+    for (const item of this.threadItems) {
+      if (set.has(item.id) && item.isRead !== read) {
+        item.isRead = read
+        changedInThread++
+      }
+    }
+    const root = this.threadRoot
+    for (const th of this.threads) {
+      if (set.has(th.articleId)) th.isRead = read
+      if (root && th.root === root && changedInThread > 0) {
+        th.unread = Math.max(0, Math.min(th.total, th.unread + (read ? -changedInThread : changedInThread)))
+      } else if (set.has(th.articleId) && th.total === 1) {
+        th.unread = read ? 0 : 1
+      }
+    }
+    // Group counters are refreshed from the server (cross-posts may affect several groups).
+    this.refreshGroupsSoon()
+  }
+
+  private groupsTimer: number | undefined
+  refreshGroupsSoon(): void {
+    clearTimeout(this.groupsTimer)
+    this.groupsTimer = window.setTimeout(() => this.loadGroups().catch(() => {}), 400)
+  }
+
+  async markArticles(ids: number[], read: boolean): Promise<void> {
+    this.applyReadLocally(ids, read)
+    if (this.article && ids.includes(this.article.id)) this.article.isRead = read
+    try {
+      await api.post('articles/read', { ids, read })
+    } catch (e) {
+      this.toast((e as Error).message, 'error')
+    }
+  }
+
+  async markThread(groupId: number, root: string, read: boolean): Promise<void> {
+    await api.post(`groups/${groupId}/thread-read`, { root, read })
+    const th = this.threads.find((x) => x.root === root)
+    if (th) {
+      th.unread = read ? 0 : th.total
+      th.isRead = read
+    }
+    if (this.threadRoot === root) for (const i of this.threadItems) i.isRead = read
+    if (this.prefs.hideRead && read) this.threads = this.threads.filter((x) => x.root !== root)
+    await this.loadGroups()
+  }
+
+  async markGroup(groupId: number, read = true): Promise<void> {
+    await api.post(`groups/${groupId}/read`, { read })
+    await this.loadGroups()
+    if (this.threadsGroupId === groupId) await this.loadThreads(groupId)
+    if (this.threadRoot) for (const i of this.threadItems) i.isRead = read
+  }
+
+  async markServer(serverId: number): Promise<void> {
+    await api.post(`servers/${serverId}/read`, { read: true })
+    await this.loadGroups()
+    if (this.threadsGroupId) await this.loadThreads(this.threadsGroupId)
+  }
+
+  // ------------------------------------------------------------------ sync
+
+  async sync(opts: { serverId?: number; groupIds?: number[]; quiet?: boolean } = {}): Promise<void> {
+    if (this.syncing) return
+    this.syncing = true
+    this.syncError = null
+    this.syncStatus = t('Syncing…')
+    let total = 0
+    try {
+      for (let round = 0; round < 30; round++) {
+        const res = await api.post<SyncResult>('sync', { serverId: opts.serverId, groupIds: opts.groupIds })
+        const errors = res.servers.filter((s) => s.error).map((s) => `${this.server(s.serverId)?.name ?? s.serverId}: ${s.error}`)
+        total += res.servers.reduce((n, s) => n + s.newArticles, 0)
+        if (errors.length) this.syncError = errors.join('; ')
+        this.syncStatus = t('{n} new articles', { n: total })
+        await this.loadGroups()
+        if (res.done || res.servers.every((s) => s.locked)) break
+      }
+      await this.loadServers()
+      if (this.threadsGroupId) await this.loadThreads(this.threadsGroupId)
+      if (this.syncError && !opts.quiet) this.toast(t('Sync failed: {error}', { error: this.syncError }), 'error')
+    } catch (e) {
+      this.syncError = (e as Error).message
+      if (!opts.quiet) this.toast(t('Sync failed: {error}', { error: this.syncError }), 'error')
+    } finally {
+      this.syncing = false
+      window.setTimeout(() => {
+        if (!this.syncing) this.syncStatus = null
+      }, 4000)
+    }
+  }
+
+  // ------------------------------------------------------------------ ui helpers
+
+  toast(text: string, kind: 'info' | 'error' = 'info', action?: Toast['action']): void {
+    const id = ++this.toastSeq
+    this.toasts.push({ id, text, kind, action })
+    window.setTimeout(() => this.dismissToast(id), kind === 'error' ? 8000 : 4000)
+  }
+
+  dismissToast(id: number): void {
+    this.toasts = this.toasts.filter((t) => t.id !== id)
+  }
+
+  confirm(message: string, buttons?: ConfirmRequest['buttons']): Promise<string | null> {
+    return new Promise((resolve) => {
+      this.confirmRequest = {
+        message,
+        buttons: buttons ?? [
+          { label: t('Cancel'), value: 'cancel' },
+          { label: t('OK'), value: 'ok', primary: true },
+        ],
+        resolve: (v) => {
+          this.confirmRequest = null
+          resolve(v)
+        },
+      }
+    })
+  }
+
+  async ask(message: string): Promise<boolean> {
+    return (await this.confirm(message)) === 'ok'
+  }
+}
+
+export const store = new Store()

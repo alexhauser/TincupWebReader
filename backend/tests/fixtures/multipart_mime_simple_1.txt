@@ -1,0 +1,21 @@
+MIME-Version: 1.0
+X-Mailer: MailBee.NET 8.0.4.428
+Subject: test subject
+To: kevinm@datamotion.com
+Content-Type: multipart/alternative;
+	boundary="----=_NextPart_000_AE6B_725E09AF.88B7F934"
+
+
+------=_NextPart_000_AE6B_725E09AF.88B7F934
+Content-Type: text/plain;
+	charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+test body
+------=_NextPart_000_AE6B_725E09AF.88B7F934
+Content-Type: text/html;
+	charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<pre>test body</pre>
+------=_NextPart_000_AE6B_725E09AF.88B7F934--
