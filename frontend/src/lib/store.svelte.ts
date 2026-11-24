@@ -27,7 +27,7 @@ class Store {
   setupEnabled = $state(false)
   user = $state<User | null>(null)
   prefs = $state<Prefs>({
-    theme: 'system', language: 'auto', hideRead: false, threadSort: 'date', textSize: 15, reflow: false,
+    theme: 'system', language: 'auto', hideRead: false, threadSort: 'date', textSize: 15, reflow: true,
     preferHtml: false, showImages: true, monoFont: false, navBarExpanded: false, activeServerId: null,
     activeGroupId: null, collapsedServers: [],
   })

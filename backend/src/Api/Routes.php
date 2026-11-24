@@ -17,7 +17,7 @@ final class Routes
         'hideRead' => false,
         'threadSort' => 'date',       // date | activity
         'textSize' => 15,             // px
-        'reflow' => false,            // remove excess line breaks
+        'reflow' => true,             // remove excess line breaks
         'preferHtml' => false,
         'showImages' => true,
         'monoFont' => false,
@@ -126,7 +126,9 @@ final class Routes
                     $prefs[$key] = $value;
                 }
             }
-            $db->update('users', ['prefs' => json_encode($prefs)], 'id = :id', ['id' => $req->userId()]);
+            // Store only deviations from the defaults, so changed defaults reach existing users
+            $stored = array_filter($prefs, fn($v, $key) => $v !== self::DEFAULT_PREFS[$key], ARRAY_FILTER_USE_BOTH);
+            $db->update('users', ['prefs' => json_encode((object)$stored)], 'id = :id', ['id' => $req->userId()]);
             return ['prefs' => $prefs];
         });
 
