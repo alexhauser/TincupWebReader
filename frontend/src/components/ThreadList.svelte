@@ -18,6 +18,11 @@
   )
   const currentArticleId = $derived(route.name === 'article' ? route.articleId : null)
   const visibleThreads = $derived(store.threadsGroupId === groupId ? store.threads : [])
+  // Expanded thread tree (desktop): with "hide read", show only articles that were unread when the
+  // thread was opened, so the one being read (and those read in this pass) don't vanish from under the cursor.
+  const treeItems = $derived(store.prefs.hideRead
+    ? store.threadItems.filter((i) => !i.isRead || store.threadUnreadIds.has(i.id) || i.id === currentArticleId)
+    : store.threadItems)
 
   let listEl: HTMLElement | undefined = $state()
 
@@ -137,7 +142,7 @@
       <ul>
         {#each visibleThreads as th (th.root)}
           {@const selected = th.root === currentRoot}
-          {@const expanded = selected && !nav.mobile && store.threadRoot === th.root && store.threadItems.length > 1}
+          {@const expanded = selected && !nav.mobile && store.threadRoot === th.root && treeItems.some((i) => i.id !== th.articleId)}
           <li data-root={th.root} class:selected>
             <a class="row" class:unread={th.unread > 0} class:root-unread={!th.isRead} class:current={th.articleId === currentArticleId}
               href={nav.mobile && th.total > 1 ? `#/g/${groupId}/t/${encodeURIComponent(th.root)}` : `#/g/${groupId}/a/${th.articleId}`}
@@ -162,7 +167,7 @@
               </div>
             </a>
             {#if expanded}
-              <ThreadTree items={store.threadItems} groupId={groupId} currentId={currentArticleId} skipId={th.articleId} compact />
+              <ThreadTree items={treeItems} groupId={groupId} currentId={currentArticleId} skipId={th.articleId} compact />
             {/if}
           </li>
         {/each}

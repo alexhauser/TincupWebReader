@@ -46,6 +46,9 @@ class Store {
 
   threadRoot = $state<string | null>(null)
   threadItems = $state<ThreadItem[]>([])
+  /** Articles of the loaded thread that were unread when it was loaded (or marked unread since). With
+   * "hide read", these stay visible in the thread tree so entries don't vanish while reading the thread. */
+  threadUnreadIds = $state.raw(new Set<number>())
   threadLoading = $state(false)
 
   article = $state<Article | null>(null)
@@ -216,6 +219,9 @@ class Store {
       const items = await api.get<ThreadItem[]>(`groups/${groupId}/thread`, { root })
       this.threadRoot = root
       this.threadItems = items
+      // The article being shown was just marked read by opening it (that happens before the thread loads)
+      const shown = this.article?.root === root ? [this.article.id] : []
+      this.threadUnreadIds = new Set([...items.filter((i) => !i.isRead).map((i) => i.id), ...shown])
       return items
     } finally {
       this.threadLoading = false
@@ -267,6 +273,7 @@ class Store {
         changedInThread++
       }
     }
+    if (!read && changedInThread > 0) this.threadUnreadIds = new Set([...this.threadUnreadIds, ...ids])
     const root = this.threadRoot
     for (const th of this.threads) {
       if (set.has(th.articleId)) th.isRead = read
@@ -303,7 +310,10 @@ class Store {
       th.unread = read ? 0 : th.total
       th.isRead = read
     }
-    if (this.threadRoot === root) for (const i of this.threadItems) i.isRead = read
+    if (this.threadRoot === root) {
+      for (const i of this.threadItems) i.isRead = read
+      if (!read) this.threadUnreadIds = new Set(this.threadItems.map((i) => i.id))
+    }
     if (this.prefs.hideRead && read) this.threads = this.threads.filter((x) => x.root !== root)
     await this.loadGroups()
   }
