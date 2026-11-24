@@ -25,9 +25,11 @@ so every device sees the same state.
 |---|---|
 | Backend | PHP ≥ 8.1, no framework, PDO (MySQL/MariaDB in production, SQLite for development) — `backend/` |
 | Frontend | Svelte 5 + TypeScript + Vite single-page app — `frontend/`, built into `backend/public/` |
-| Sync | `backend/bin/sync.php` run by cron |
+| Sync | `backend/bin/sync.php` (CLI cron) or `GET /api/cron?token=…` (URL cron), both via `Sync\CronRunner` |
+| Deployment | `deploy/deploy.php`: FTP upload plus token-protected HTTPS setup endpoints, no SSH needed |
 
-The document root is `backend/public/`. Everything else (code, config, vendor) stays outside of it.
+The document root is `backend/public/` (on the server: `www/`). Everything else (code, config, vendor,
+`var/`) stays outside of it.
 
 ## Local development
 
@@ -103,6 +105,17 @@ hashes is kept in `app/.deploy-manifest.json`), files that no longer exist are d
 migrations are applied. Options: `--skip-build`, `--dry-run` (only list the changes), `--full`
 (upload everything, e.g. after files were changed or deleted by hand on the server).
 
+**Troubleshooting**
+
+- *FTP TLS certificate not accepted:* use the host name the certificate was issued for as `FTP_HOST`,
+  or set `FTP_TLS_VERIFY="0"`. Without any TLS support on the server: `FTP_TLS="none"`.
+- *530 / connection refused during upload:* the script uses one connection at a time and retries
+  automatically. If it still gives up, wait a minute and run it again; already uploaded files are skipped.
+- *Site says "Server is not configured correctly":* `config/config.php` is missing or broken, or PHP is
+  not allowed to read the `app` directory next to the document root (`open_basedir`). The PHP error log
+  of the hosting account has the details.
+- *Migration request fails with HTTP 500:* check the database settings in `deploy/config.production.php`.
+
 **Forgot your password?** Run
 `php deploy/deploy.php reset-password --email=you@example.com [--disable-totp]`.
 It uses the `setup_token`. All sessions of that account are logged out.
@@ -114,8 +127,9 @@ With SSH access, the scripts in `bin/` (`migrate.php`, `create-user.php`, `invit
 
 ## Security notes
 
-- Login is throttled per account and IP. Sessions use HttpOnly/SameSite cookies, and every
-  state-changing request needs a CSRF token.
+- Login is throttled per account and IP. Sessions use HttpOnly/SameSite cookies, every
+  state-changing request with a session cookie needs a CSRF token, and cross-origin requests are
+  rejected. Other clients authenticate with revocable API tokens (`Authorization: Bearer`).
 - TOTP secrets and NNTP passwords are encrypted with AES-256-GCM using `app_key`.
 - HTML message parts are sanitised (DOMPurify) and rendered in a sandboxed iframe without scripts.
   Remote images are blocked by the Content-Security-Policy.
