@@ -62,15 +62,16 @@ random tokens in `config.php`.
 Requirements: PHP 8.1+ with MySQL/MariaDB, FTP access and outbound connections to your news server(s)
 on the host. PHP 8.1+ with the curl extension, Composer and Node.js 20+ on your computer.
 
-Directory layout on the server (paths as shown in the FTP client):
+Directory layout on the server (paths as shown in the FTP client; `example.com` stands for your
+domain, `nntp.example.com` for the subdomain the app runs on):
 
 | Path | Content |
 |---|---|
-| `/hausers.cc/tincupwebreader/www` | Document root of the subdomain: the web app and `index.php` |
-| `/hausers.cc/tincupwebreader/app` | Code, `config/config.php`, `var/`. Not reachable from the web |
+| `/example.com/tincupwebreader/www` | Document root of the subdomain: the web app and `index.php` |
+| `/example.com/tincupwebreader/app` | Code, `config/config.php`, `var/`. Not reachable from the web |
 
-1. **Subdomain:** in the Artfiles DCP, create the subdomain (e.g. `nntp.hausers.cc`) with the document
-   root `/hausers.cc/tincupwebreader/www`, and enable HTTPS (Let's Encrypt) for it. The app redirects
+1. **Subdomain:** in your hosting control panel (Artfiles: DCP), create the subdomain (e.g.
+   `nntp.example.com`) with the document root `/example.com/tincupwebreader/www`, and enable HTTPS (Let's Encrypt) for it. The app redirects
    all requests to HTTPS.
 2. **Database:** create a MySQL database and user in the DCP and note host, database name, user and password.
 3. **Deployment settings:** copy `deploy/deploy.env.example` to `deploy/deploy.env` and fill in the FTP
@@ -91,10 +92,10 @@ Directory layout on the server (paths as shown in the FTP client):
    that calls the URL
 
    ```
-   https://nntp.hausers.cc/api/cron?token=<cron_token>
+   https://nntp.example.com/api/cron?token=<cron_token>
    ```
 
-   or, if the DCP can run PHP scripts, the script `/hausers.cc/tincupwebreader/app/bin/sync.php`.
+   or, if the DCP can run PHP scripts, the script `/example.com/tincupwebreader/app/bin/sync.php`.
    An external service such as cron-job.org can also call the URL. Each server is synced according
    to its own interval. One URL run uses at most `cron_budget` seconds (default 45, automatically
    kept below PHP's `max_execution_time`) and continues on the next run. Old cache entries are purged

@@ -6,12 +6,14 @@ Tincup Web Reader: web NNTP newsreader, companion to the Tincup Newsreader Andro
 
 ## Hosting constraints (important)
 
-- Production runs on Artfiles shared hosting: PHP 8.x + MySQL, **FTP only (no SSH), no Node.js**,
-  cronjobs from the control panel. Site: https://nntp.hausers.cc
+- Target is shared hosting (e.g. Artfiles): PHP 8.x + MySQL, **FTP only (no SSH), no Node.js**,
+  cronjobs from the control panel.
 - Nothing may require a shell on the server, a daemon, or Node at runtime. Server-side maintenance
   goes through token-protected HTTP endpoints (`/api/setup/*`, `/api/cron`).
-- Remote layout (FTP paths): document root `/hausers.cc/tincupwebreader/www`, code/config/var in
-  the sibling `/hausers.cc/tincupwebreader/app` (`www/tincup-root.php` points there).
+- Remote layout (FTP paths): document root `/example.com/tincupwebreader/www`, code/config/var in
+  the sibling `/example.com/tincupwebreader/app` (`www/tincup-root.php` points there).
+- The real production site, host and paths are in the git-ignored `CLAUDE.local.md`. Keep
+  installation-specific data (domains, paths, hosts, accounts) out of tracked files; use example values.
 
 ## Layout
 
