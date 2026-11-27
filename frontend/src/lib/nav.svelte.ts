@@ -106,7 +106,9 @@ class Nav {
   spaceKey(): boolean {
     const el = document.getElementById('article-scroll')
     if (el && el.scrollTop + el.clientHeight < el.scrollHeight - 4) {
-      el.scrollBy({ top: el.clientHeight * 0.85, behavior: 'smooth' })
+      // The pinned article header covers the top of the view
+      const head = el.querySelector<HTMLElement>('.article-head')?.offsetHeight ?? 0
+      el.scrollBy({ top: (el.clientHeight - head) * 0.85, behavior: 'smooth' })
       return true
     }
     this.nextUnread()

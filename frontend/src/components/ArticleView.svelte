@@ -34,6 +34,16 @@
     scrollEl?.scrollTo({ top: 0 })
   })
 
+  // Sender/date/"in reply to" stay pinned at the top; show a separator only while they're pinned
+  let sentinel: HTMLElement | undefined = $state()
+  let stuck = $state(false)
+  $effect(() => {
+    if (!sentinel || !scrollEl) return
+    const obs = new IntersectionObserver(([e]) => (stuck = !e.isIntersecting), { root: scrollEl })
+    obs.observe(sentinel)
+    return () => obs.disconnect()
+  })
+
   const useHtml = $derived(!!article?.html && (htmlMode ?? (store.prefs.preferHtml || article.htmlOnly)))
   const bodyText = $derived(article ? (store.prefs.reflow ? removeExcessLineBreaks(article.text) : article.text) : '')
   const followupPoster = $derived(article?.headers.followupTo.length === 1 && article.headers.followupTo[0].toLowerCase() === 'poster')
@@ -142,6 +152,8 @@
     {:else if article}
       <article class="article" style:--text-size={store.prefs.textSize + 'px'}>
         <h1 class="subject">{article.headers.subject || '(no subject)'}</h1>
+        <div class="head-sentinel" bind:this={sentinel}></div>
+        <div class="article-head" class:stuck>
         <div class="meta">
           <div class="avatar" style:background={store.serverColor(article.serverId)} aria-hidden="true">
             {(article.headers.fromName || '?').trim().charAt(0).toUpperCase()}
@@ -162,6 +174,7 @@
             {t('In reply to {name} ({date})', { name: article.parent.fromName, date: shortDate(article.parent.date) })}
           </a>
         {/if}
+        </div>
 
         {#if showHeaders}
           <dl class="headers">
@@ -214,7 +227,20 @@
   }
   .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; transition: transform .05s; }
   .article { max-width: 860px; margin: 0 auto; padding: 18px 20px 40px; }
-  .subject { font-size: 1.3rem; margin-bottom: 14px; overflow-wrap: anywhere; }
+  .subject { font-size: 1.3rem; margin-bottom: 6px; overflow-wrap: anywhere; }
+  .head-sentinel { height: 1px; }
+  .article-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flow-root;
+    margin: 0 -20px 4px;
+    padding: 7px 20px 0;
+    background: var(--surface);
+    border-bottom: 1px solid transparent;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .article-head.stuck { border-bottom-color: var(--border); box-shadow: var(--shadow); }
   .meta { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
   .avatar {
     width: 40px;
