@@ -86,6 +86,11 @@ final class Routes
             return $k->setup->migrate();
         }, Router::AUTH_TOKEN);
 
+        $r->post('/api/setup/opcache-reset', function (Request $req) use ($k) {
+            $k->setup->requireToken($req, 'setup');
+            return $k->setup->resetOpcache();
+        }, Router::AUTH_TOKEN);
+
         $r->post('/api/setup/admin', function (Request $req) use ($k) {
             $k->setup->requireToken($req, 'setup');
             $id = $k->setup->createFirstAdmin($req->str('email'), $req->str('displayName'), (string)$req->input('password', ''));

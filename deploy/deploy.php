@@ -6,7 +6,8 @@ declare(strict_types=1);
  *
  *   php deploy/deploy.php [deploy] [--skip-build] [--full] [--dry-run]
  *       Builds the frontend, installs production Composer dependencies, uploads changed files via
- *       FTP (FTPS by default) and runs the database migrations over HTTPS.
+ *       FTP (FTPS by default), clears PHP's opcache and runs the database migrations over HTTPS,
+ *       then checks that the server reports the new version.
  *   php deploy/deploy.php check
  *       Tests the FTP login and the site (setup status, diagnostics).
  *   php deploy/deploy.php migrate
@@ -165,8 +166,32 @@ function deploy(array $env, array $args): void
     file_put_contents($manifest, json_encode($new, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     $ftp->put($appDir . '/' . MANIFEST, $manifest);
 
-    migrate($env, $config);
+    // PHP's opcache keeps running the old compiled scripts until it next checks their timestamps.
+    // Reset it before the migrations, so they (and every visitor) already run the new code.
+    $opcache = resetOpcache($env, $config);
+    $data = migrate($env, $config);
+    // Old code reports the old version (build.json is read fresh and is always new)
+    for ($i = 0; $data['version'] !== $version && $i < 5; $i++) {
+        echo "  Server still runs old code, waiting for PHP's opcache...\n";
+        sleep(3);
+        if ($opcache) resetOpcache($env, $config);
+        $data = migrateRequest($env, $config);
+    }
+    if ($data['version'] !== $version) {
+        echo "  WARNING: the server still reports version {$data['version']} instead of $version.\n"
+            . "  Old PHP code is cached; check again later with: php deploy/deploy.php migrate\n";
+    } elseif ($i > 0) {
+        echo "  Server now runs {$data['version']}\n";
+    }
     step('Done: ' . $env['SITE_URL']);
+}
+
+/** Clears the server's opcache. False if opcache is off there, the reset is not allowed, or the
+ * server does not have the endpoint yet (its old Routes.php may itself still be cached). */
+function resetOpcache(array $env, array $config): bool
+{
+    [$status, $body] = http($env, 'POST', '/api/setup/opcache-reset', [], ['X-Setup-Token: ' . $config['setup_token']]);
+    return $status === 200 && (json_decode($body, true)['reset'] ?? false) === true;
 }
 
 function check(array $env): void
@@ -180,16 +205,11 @@ function check(array $env): void
     echo "  HTTP $status: $body\n";
 }
 
-function migrate(array $env, ?array $config = null): void
+function migrate(array $env, ?array $config = null): array
 {
     $config ??= productionConfig($env);
     step('Running database migrations');
-    [$status, $body] = http($env, 'POST', '/api/setup/migrate', [], ['X-Setup-Token: ' . $config['setup_token']]);
-    $data = json_decode($body, true);
-    if ($status !== 200 || !is_array($data)) {
-        throw new RuntimeException("Migration request failed (HTTP $status): " . mb_strimwidth($body, 0, 400, '…')
-            . ($status === 500 ? "\nCheck the database settings in deploy/config.production.php." : ''));
-    }
+    $data = migrateRequest($env, $config);
     echo '  ', $data['applied'] ? 'Applied: ' . implode(', ', $data['applied']) : 'Database is up to date', "\n";
     echo "  Server runs {$data['version']}" . (($data['build'] ?? null) ? " ({$data['build']})" : '') . ", ";
     echo "PHP {$data['php']}, max_execution_time {$data['maxExecutionTime']}s\n";
@@ -198,6 +218,18 @@ function migrate(array $env, ?array $config = null): void
     }
     if (!$data['varWritable']) echo "  WARNING: the var/ directory is not writable by PHP\n";
     if (!$data['appKeyOk']) echo "  WARNING: app_key is invalid\n";
+    return $data;
+}
+
+function migrateRequest(array $env, array $config): array
+{
+    [$status, $body] = http($env, 'POST', '/api/setup/migrate', [], ['X-Setup-Token: ' . $config['setup_token']]);
+    $data = json_decode($body, true);
+    if ($status !== 200 || !is_array($data)) {
+        throw new RuntimeException("Migration request failed (HTTP $status): " . mb_strimwidth($body, 0, 400, '…')
+            . ($status === 500 ? "\nCheck the database settings in deploy/config.production.php." : ''));
+    }
+    return $data;
 }
 
 function resetPassword(array $env, array $args): void

@@ -59,6 +59,16 @@ final class SetupService
         return ['applied' => $applied, 'version' => App::VERSION, 'build' => App::build()] + $this->diagnostics();
     }
 
+    /**
+     * Drops PHP's compiled script cache (opcache), so code uploaded by a deployment is used right away
+     * instead of after opcache's next timestamp check (or never, with validate_timestamps=0). Until
+     * then, requests can run a mix of old and new files. Takes effect from the next request on.
+     */
+    public function resetOpcache(): array
+    {
+        return ['reset' => function_exists('opcache_reset') && @opcache_reset()];
+    }
+
     public function diagnostics(): array
     {
         $var = dirname(__DIR__, 2) . '/var';

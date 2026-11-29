@@ -57,6 +57,12 @@ final class SetupTest extends TestCase
         $this->assertTrue($m['appKeyOk']);
         $this->assertSame([], $this->call($k, 'POST', '/api/setup/migrate', [], [], ['x-setup-token' => self::SETUP])[1]['applied']);
 
+        // Opcache reset after a deployment (opcache is usually off on the CLI: reset = false)
+        $this->assertSame(403, $this->call($k, 'POST', '/api/setup/opcache-reset', [], [], ['x-setup-token' => self::CRON])[0]);
+        [$status, $o] = $this->call($k, 'POST', '/api/setup/opcache-reset', [], [], ['x-setup-token' => self::SETUP]);
+        $this->assertSame(200, $status);
+        $this->assertIsBool($o['reset']);
+
         // First admin via the setup form (token in the body)
         $admin = ['token' => self::SETUP, 'email' => 'Me@Example.com', 'displayName' => 'Me', 'password' => 'correct horse battery'];
         $this->assertSame(403, $this->call($k, 'POST', '/api/setup/admin', ['token' => 'x'] + $admin)[0]);

@@ -50,6 +50,7 @@ parameter or as `token` field in the JSON body. An empty token in `config.php` d
 |---|---|---|
 | `GET /api/setup` | none | `{needsSetup, setupEnabled, databaseOk}`. Works before the schema exists |
 | `POST /api/setup/migrate` | setup | Applies pending migrations, returns `{applied, version, build, php, extensions, varWritable, appKeyOk, ...}` |
+| `POST /api/setup/opcache-reset` | setup | Clears PHP's opcache so freshly uploaded code is used at once; `{reset}` (false if opcache is off or the reset is not allowed) |
 | `POST /api/setup/admin` | setup | `{email, displayName, password}` creates the first administrator (only while no user exists) |
 | `POST /api/setup/reset-password` | setup | `{email, password, disableTotp}` sets a new password and logs out all sessions |
 | `GET` or `POST /api/cron?token=...` | cron | One cron run (sync due servers, daily purge); `?all=1` ignores sync intervals |
