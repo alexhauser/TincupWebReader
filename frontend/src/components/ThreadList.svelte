@@ -26,11 +26,31 @@
     ? store.threadItems.filter((i) => !i.isRead || store.threadUnreadIds.has(i.id) || i.id === currentArticleId)
     : store.threadItems)
 
-  // Desktop: the selected thread shows its articles as a tree below its row
+  // Desktop: the selected thread shows its articles as a tree below its row. With nothing selected,
+  // the only unread thread is shown expanded (store.autoExpandRoot).
+  const autoRoot = $derived(!nav.mobile && route.name === 'group' ? store.autoExpandRoot : null)
   const expandedRoot = $derived.by(() => {
-    if (nav.mobile || !currentRoot || store.threadRoot !== currentRoot) return null
-    const th = visibleThreads.find((x) => x.root === currentRoot)
-    return th && treeItems.some((i) => i.id !== th.articleId) ? currentRoot : null
+    const root = currentRoot ?? autoRoot
+    if (nav.mobile || !root || store.threadRoot !== root) return null
+    const th = visibleThreads.find((x) => x.root === root)
+    return th && treeItems.some((i) => i.id !== th.articleId) ? root : null
+  })
+
+  // Load the auto-expanded thread's articles (without opening one). Once the user opens another
+  // thread, the automatic choice is dropped.
+  $effect(() => {
+    const root = autoRoot
+    const gid = groupId
+    if (!root || gid === null || store.threadsGroupId !== gid) return
+    untrack(() => {
+      if (store.threadRoot !== root) store.loadThread(gid, root).catch(() => {})
+    })
+  })
+  $effect(() => {
+    const root = currentRoot
+    untrack(() => {
+      if (root && store.autoExpandRoot && root !== store.autoExpandRoot) store.autoExpandRoot = null
+    })
   })
 
   let listEl: HTMLElement | undefined = $state()

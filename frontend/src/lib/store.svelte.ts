@@ -45,6 +45,10 @@ class Store {
   threadsTotal = $state(0)
   threadsLoading = $state(false)
   threadsError = $state<string | null>(null)
+  /** "Hide read" and the group has exactly one unread thread with replies: the desktop thread list
+   * shows its tree right away, without opening (and so marking read) an article. Decided when the
+   * list is loaded, not on every list change, so a second thread arriving later doesn't collapse it. */
+  autoExpandRoot = $state<string | null>(null)
 
   threadRoot = $state<string | null>(null)
   threadItems = $state<ThreadItem[]>([])
@@ -194,6 +198,7 @@ class Store {
       if (this.threadsGroupId !== groupId) {
         this.threads = []
         this.threadsTotal = 0
+        this.autoExpandRoot = null
       }
       this.threadsGroupId = groupId
     }
@@ -216,6 +221,12 @@ class Store {
       }
       this.threads = reset ? threads : [...this.threads, ...threads]
       this.threadsTotal = res.total
+      if (reset) {
+        const only = res.total === 1 && res.threads.length === 1 && res.threads[0].total > 1 ? res.threads[0].root : null
+        if (!this.prefs.hideRead) this.autoExpandRoot = null
+        else if (only) this.autoExpandRoot = only
+        else if (!threads.some((x) => x.root === this.autoExpandRoot)) this.autoExpandRoot = null
+      }
     } catch (e) {
       if (req === this.threadsRequest) this.threadsError = (e as Error).message
     } finally {

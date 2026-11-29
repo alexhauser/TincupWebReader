@@ -99,3 +99,49 @@ describe('hide read: fully read threads leave the list once the user leaves them
     expect(store.threads.map((t) => t.root)).toEqual(['a', 'c'])
   })
 })
+
+describe('hide read: a single unread thread is expanded right away', () => {
+  const load = async (total: number, threads: ThreadSummary[], groupId = 1) => {
+    get.mockResolvedValue({ total, threads })
+    await store.loadThreads(groupId)
+  }
+
+  beforeEach(() => {
+    get.mockReset()
+    store.prefs.hideRead = true
+    store.setActiveThread(null)
+    store.threadsGroupId = 1
+    store.threads = []
+    store.autoExpandRoot = null
+  })
+
+  it('picks the only thread if it has replies', async () => {
+    await load(1, [thread('a', 1)])
+    expect(store.autoExpandRoot).toBe('a')
+  })
+
+  it('not with several threads, a further page, a single article or read articles shown', async () => {
+    await load(2, [thread('a', 1), thread('b', 1)])
+    expect(store.autoExpandRoot).toBeNull()
+    await load(2, [thread('a', 1)]) // only the first page was loaded
+    expect(store.autoExpandRoot).toBeNull()
+    await load(1, [{ ...thread('a', 1), total: 1 }])
+    expect(store.autoExpandRoot).toBeNull()
+    store.prefs.hideRead = false
+    await load(1, [thread('a', 1)])
+    expect(store.autoExpandRoot).toBeNull()
+  })
+
+  it('stays when a reload brings in a second thread, goes when the thread is gone or the group changes', async () => {
+    await load(1, [thread('a', 1)])
+    await load(2, [thread('a', 1), thread('b', 1)])
+    expect(store.autoExpandRoot).toBe('a')
+    await load(2, [thread('b', 1), thread('c', 1)]) // 'a' was read elsewhere
+    expect(store.autoExpandRoot).toBeNull()
+
+    await load(1, [thread('a', 1)])
+    get.mockReturnValue(new Promise(() => {}))
+    store.loadThreads(2)
+    expect(store.autoExpandRoot).toBeNull()
+  })
+})
