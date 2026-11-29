@@ -10,10 +10,26 @@ use Tincup\Db\Migrator;
 /** Service container / configuration holder. */
 final class App
 {
+    /** Release version (semantic versioning). Bumped by `php deploy/deploy.php release`, which also
+     * updates frontend/package.json and tags the commit. */
     public const VERSION = '0.1.0';
     public const USER_AGENT = 'Tincup Web Reader/' . self::VERSION;
 
     private ?Db $db = null;
+
+    /** Git commit of the deployed code ("84cb999", "-dirty" if built with uncommitted changes), written to
+     * build.json by deploy.php. Null when running from a checkout. */
+    public static function build(): ?string
+    {
+        static $build = false;
+        if ($build === false) {
+            $data = is_file($f = dirname(__DIR__) . '/build.json') ? json_decode((string)file_get_contents($f), true) : null;
+            $build = is_array($data) && is_string($data['commit'] ?? null) && $data['commit'] !== ''
+                ? $data['commit'] . (!empty($data['dirty']) ? '-dirty' : '')
+                : null;
+        }
+        return $build;
+    }
     private ?SecretBox $box = null;
 
     public function __construct(public readonly array $config)

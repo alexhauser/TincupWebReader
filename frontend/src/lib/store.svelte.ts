@@ -105,7 +105,7 @@ class Store {
   }
 
   applySession(s: SessionInfo): void {
-    this.version = s.version
+    this.version = s.build ? `${s.version} (${s.build})` : s.version
     this.authenticated = s.authenticated
     this.mfaPending = !!s.mfaPending
     this.user = s.user ?? null

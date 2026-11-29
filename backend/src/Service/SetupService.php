@@ -56,7 +56,7 @@ final class SetupService
     public function migrate(): array
     {
         $applied = $this->app->migrator()->migrate();
-        return ['applied' => $applied, 'version' => App::VERSION] + $this->diagnostics();
+        return ['applied' => $applied, 'version' => App::VERSION, 'build' => App::build()] + $this->diagnostics();
     }
 
     public function diagnostics(): array

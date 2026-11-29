@@ -19,7 +19,7 @@ If `mfaRequired` is true, `POST /api/auth/mfa {code}` with a TOTP or recovery co
 
 | Method & path | Description |
 |---|---|
-| `GET /api/session` | Session state, user, prefs, CSRF token |
+| `GET /api/session` | Session state, user, prefs, CSRF token, `version` and `build` (deployed git commit or null) |
 | `GET /api/servers` | News servers of the user |
 | `POST /api/servers`, `PUT /api/servers/{id}`, `DELETE /api/servers/{id}` | Manage servers. Password: omit/`null` = keep, `""` = remove |
 | `POST /api/servers/test` | Test connection settings (body like a server, optional `id` to reuse the stored password) |
@@ -49,7 +49,7 @@ parameter or as `token` field in the JSON body. An empty token in `config.php` d
 | Method & path | Token | Description |
 |---|---|---|
 | `GET /api/setup` | none | `{needsSetup, setupEnabled, databaseOk}`. Works before the schema exists |
-| `POST /api/setup/migrate` | setup | Applies pending migrations, returns `{applied, php, extensions, varWritable, appKeyOk, ...}` |
+| `POST /api/setup/migrate` | setup | Applies pending migrations, returns `{applied, version, build, php, extensions, varWritable, appKeyOk, ...}` |
 | `POST /api/setup/admin` | setup | `{email, displayName, password}` creates the first administrator (only while no user exists) |
 | `POST /api/setup/reset-password` | setup | `{email, password, disableTotp}` sets a new password and logs out all sessions |
 | `GET` or `POST /api/cron?token=...` | cron | One cron run (sync due servers, daily purge); `?all=1` ignores sync intervals |

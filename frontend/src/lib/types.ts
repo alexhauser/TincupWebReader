@@ -29,6 +29,7 @@ export interface SessionInfo {
   mfaPending?: boolean
   setupRequired?: boolean
   version: string
+  build?: string | null
   user?: User
   prefs?: Prefs
   csrfToken?: string | null

@@ -13,6 +13,12 @@ declare(strict_types=1);
  *       Only runs the database migrations.
  *   php deploy/deploy.php reset-password --email=you@example.com [--disable-totp]
  *       Account recovery: sets a new password (asked interactively or TINCUP_PASSWORD env var).
+ *   php deploy/deploy.php release <patch|minor|major|x.y.z>
+ *       Bumps the version (backend/src/App.php and frontend/package.json), commits it as
+ *       "Release vX.Y.Z" and creates the tag vX.Y.Z. Needs a clean working tree; does not push.
+ *
+ * Every deployment writes build.json (git commit, "-dirty" with uncommitted changes) next to the
+ * code; the app shows it with the version, e.g. "0.2.0 (84cb999)".
  *
  * Configuration: deploy/deploy.env (copy deploy.env.example). The server's config.php is generated
  * once as deploy/config.production.php and uploaded with every deployment.
@@ -38,7 +44,7 @@ const MANIFEST = '.deploy-manifest.json';
 
 $args = parseArgs($argv);
 $command = $args[0] ?? 'deploy';
-$env = loadEnv();
+$env = $command === 'release' ? [] : loadEnv();
 
 try {
     match ($command) {
@@ -46,7 +52,8 @@ try {
         'check' => check($env),
         'migrate' => migrate($env),
         'reset-password' => resetPassword($env, $args),
-        default => fail("Unknown command: $command (deploy, check, migrate, reset-password)"),
+        'release' => release($args),
+        default => fail("Unknown command: $command (deploy, check, migrate, reset-password, release)"),
     };
 } catch (RuntimeException $e) {
     fail($e->getMessage());
@@ -58,6 +65,20 @@ function deploy(array $env, array $args): void
 {
     $config = productionConfig($env);
     $dry = isset($args['dry-run']);
+
+    $version = appVersion();
+    $git = gitState();
+    $build = $git ? $git['commit'] . ($git['dirty'] ? '-dirty' : '') : 'unknown';
+    step("Deploying $version ($build)");
+    if ($git === null) {
+        echo "  WARNING: not a git checkout (or git missing); the deployment cannot be traced to a commit\n";
+    } elseif ($git['dirty']) {
+        echo "  WARNING: uncommitted changes. The deployment is marked as $build and cannot be reproduced from git.\n";
+    }
+    $pkgVersion = json_decode((string)file_get_contents(ROOT . '/frontend/package.json'), true)['version'] ?? null;
+    if ($pkgVersion !== $version) {
+        echo "  WARNING: frontend/package.json has version $pkgVersion, App::VERSION is $version\n";
+    }
 
     if (!isset($args['skip-build'])) {
         step('Building frontend');
@@ -72,8 +93,11 @@ function deploy(array $env, array $args): void
     $stage = sys_get_temp_dir() . '/tincup-deploy-' . bin2hex(random_bytes(4));
     register_shutdown_function(static fn() => removeTree($stage));
     copyTree(realpath(ROOT . '/backend'), $stage, [
-        'vendor', 'var', 'tests', 'config/config.php', 'dev-router.php', 'phpunit.xml', '.phpunit.cache', '.phpunit.result.cache',
+        'vendor', 'var', 'tests', 'config/config.php', 'dev-router.php', 'phpunit.xml', '.phpunit.cache', '.phpunit.result.cache', 'build.json',
     ]);
+    file_put_contents($stage . '/build.json', json_encode([
+        'version' => $version, 'commit' => $git['commit'] ?? null, 'dirty' => $git['dirty'] ?? null, 'deployedAt' => time(),
+    ], JSON_PRETTY_PRINT) . "\n");
     step('Installing production dependencies');
     run('composer install --no-dev --optimize-autoloader --no-interaction --quiet', $stage);
 
@@ -167,7 +191,8 @@ function migrate(array $env, ?array $config = null): void
             . ($status === 500 ? "\nCheck the database settings in deploy/config.production.php." : ''));
     }
     echo '  ', $data['applied'] ? 'Applied: ' . implode(', ', $data['applied']) : 'Database is up to date', "\n";
-    echo "  PHP {$data['php']}, max_execution_time {$data['maxExecutionTime']}s\n";
+    echo "  Server runs {$data['version']}" . (($data['build'] ?? null) ? " ({$data['build']})" : '') . ", ";
+    echo "PHP {$data['php']}, max_execution_time {$data['maxExecutionTime']}s\n";
     foreach ($data['extensions'] as $ext => $ok) {
         if (!$ok) echo "  WARNING: PHP extension $ext is missing on the server\n";
     }
@@ -184,6 +209,64 @@ function resetPassword(array $env, array $args): void
         'email' => $email, 'password' => $password, 'disableTotp' => isset($args['disable-totp']),
     ], ['X-Setup-Token: ' . $config['setup_token']]);
     echo $status === 200 ? "Password updated, all sessions of $email were logged out.\n" : "Failed (HTTP $status): $body\n";
+}
+
+function release(array $args): void
+{
+    $spec = (string)($args[1] ?? '');
+    $current = appVersion();
+    [$major, $minor, $patch] = array_map('intval', explode('.', $current));
+    $next = match ($spec) {
+        'major' => ($major + 1) . '.0.0',
+        'minor' => "$major." . ($minor + 1) . '.0',
+        'patch' => "$major.$minor." . ($patch + 1),
+        default => preg_match('/^\d+\.\d+\.\d+$/', $spec) ? $spec
+            : fail("Usage: php deploy/deploy.php release <patch|minor|major|x.y.z> (current version: $current)"),
+    };
+    if (version_compare($next, $current, '<=')) {
+        fail("New version $next must be greater than the current version $current.");
+    }
+    $git = gitState() ?? fail('release needs git and a git checkout.');
+    if ($git['dirty']) {
+        fail('The working tree has uncommitted changes. Commit or stash them first.');
+    }
+    $tag = "v$next";
+    if (trim((string)shell_exec('git -C ' . escapeshellarg(ROOT) . ' tag -l ' . escapeshellarg($tag))) !== '') {
+        fail("Tag $tag already exists.");
+    }
+
+    step("Release $current -> $next");
+    $appFile = ROOT . '/backend/src/App.php';
+    $src = preg_replace("/(public const VERSION = ')[^']*(';)/", '${1}' . $next . '${2}', (string)file_get_contents($appFile), 1, $count);
+    if ($count !== 1) {
+        fail('VERSION constant not found in backend/src/App.php.');
+    }
+    file_put_contents($appFile, $src);
+    run('npm version ' . escapeshellarg($next) . ' --no-git-tag-version --allow-same-version', ROOT . '/frontend');
+    run('git add backend/src/App.php frontend/package.json frontend/package-lock.json', ROOT);
+    run('git commit -q -m ' . escapeshellarg("Release $tag"), ROOT);
+    run('git tag -a ' . escapeshellarg($tag) . ' -m ' . escapeshellarg("Release $tag"), ROOT);
+    step("Committed and tagged $tag. Publish with: git push --follow-tags  -  deploy with: php deploy/deploy.php");
+}
+
+/** App::VERSION from the source (deploy.php does not load the application). */
+function appVersion(): string
+{
+    if (!preg_match("/public const VERSION = '([^']+)'/", (string)file_get_contents(ROOT . '/backend/src/App.php'), $m)) {
+        fail('VERSION constant not found in backend/src/App.php.');
+    }
+    return $m[1];
+}
+
+/** @return array{commit: string, dirty: bool}|null  null if git is unavailable or this is no checkout */
+function gitState(): ?array
+{
+    $git = 'git -C ' . escapeshellarg(ROOT);
+    $commit = trim((string)@shell_exec("$git rev-parse --short HEAD 2>" . (PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null')));
+    if (!preg_match('/^[0-9a-f]{4,}$/', $commit)) {
+        return null;
+    }
+    return ['commit' => $commit, 'dirty' => trim((string)shell_exec("$git status --porcelain")) !== ''];
 }
 
 // ------------------------------------------------------------------------------------------- config

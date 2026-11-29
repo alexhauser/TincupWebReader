@@ -15,3 +15,4 @@
 /backend/.phpunit.cache/
 *.sqlite
 /CLAUDE.local.md
+/backend/build.json

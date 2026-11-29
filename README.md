@@ -106,6 +106,14 @@ hashes is kept in `app/.deploy-manifest.json`), files that no longer exist are d
 migrations are applied. Options: `--skip-build`, `--dry-run` (only list the changes), `--full`
 (upload everything, e.g. after files were changed or deleted by hand on the server).
 
+**Versions:** the version follows semantic versioning; `App::VERSION` in `backend/src/App.php` is the
+source of truth, `frontend/package.json` is kept in sync. Each deployment records the git commit it was
+built from, and *Settings → About* shows both, e.g. `0.2.0 (84cb999)`. A commit marked `-dirty` was
+deployed with uncommitted changes (the deployment warns about this). To make a release, run
+`php deploy/deploy.php release patch` (or `minor`, `major`, `x.y.z`) on a clean working tree: it
+bumps the version, commits "Release vX.Y.Z" and tags it `vX.Y.Z`. Then
+`git push --follow-tags` and deploy.
+
 **Troubleshooting**
 
 - *FTP TLS certificate not accepted:* use the host name the certificate was issued for as `FTP_HOST`,

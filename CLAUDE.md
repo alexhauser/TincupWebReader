@@ -26,7 +26,7 @@ Tincup Web Reader: web NNTP newsreader, companion to the Tincup Newsreader Andro
   - `bin/` – CLI tools (only usable locally or with SSH)
 - `frontend/` – Svelte 5 (runes) + TypeScript + Vite SPA; state in `src/lib/store.svelte.ts`,
   hash router, i18n in `src/lib/i18n.ts` (English keys, German dictionary – add German for new strings)
-- `deploy/deploy.php` – build + incremental FTP upload + migrations over HTTPS
+- `deploy/deploy.php` – build + incremental FTP upload + migrations over HTTPS, version releases
 
 ## Commands
 
@@ -45,6 +45,7 @@ npm run build      # into ../backend/public
 # deployment (needs deploy/deploy.env)
 php deploy/deploy.php [--skip-build] [--dry-run] [--full]
 php deploy/deploy.php check | migrate | reset-password --email=…
+php deploy/deploy.php release patch|minor|major|x.y.z   # bump version, commit, tag vX.Y.Z (no push)
 ```
 
 ## Conventions and gotchas
@@ -57,3 +58,17 @@ php deploy/deploy.php check | migrate | reset-password --email=…
 - libcurl does not reuse FTPS control connections; `deploy.php` therefore forbids reuse and retries
   (the host limits concurrent FTP connections).
 - `backend/tests/fixtures` are byte-exact (CRLF, `-text` in `.gitattributes`).
+
+## Versioning and releases
+
+- Semantic versioning. `App::VERSION` in `backend/src/App.php` is the source of truth;
+  `frontend/package.json` and `package-lock.json` must match. Never edit them by hand – use
+  `php deploy/deploy.php release patch|minor|major|x.y.z` (clean tree required). It commits
+  "Release vX.Y.Z" and creates the annotated tag `vX.Y.Z`; it does not push.
+- Patch = fixes only, minor = new features or behaviour changes (pre-1.0, breaking changes also go
+  into minor). Only cut a release when the user asks for one.
+- Each deployment writes `build.json` (git commit, `dirty` flag; git-ignored) next to the code.
+  `App::build()` reads it; `/api/session` returns `version` + `build`, Settings → About shows
+  "0.2.0 (84cb999)". Without `build.json` (local checkout) `build` is null.
+- Order of steps: commit → (release) → `git push --follow-tags` → deploy. Deploying with uncommitted
+  changes works but marks the build `-dirty` and prints a warning; avoid it.

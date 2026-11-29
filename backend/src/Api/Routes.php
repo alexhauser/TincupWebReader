@@ -39,10 +39,11 @@ final class Routes
                     'authenticated' => false,
                     'mfaPending' => $req->session !== null && (int)$req->session['mfa_pending'] === 1,
                     'version' => App::VERSION,
+                    'build' => App::build(),
                     'setupRequired' => $k->setup->publicStatus()['needsSetup'],
                 ];
             }
-            return ['authenticated' => true, 'version' => App::VERSION] + self::me($req, $k);
+            return ['authenticated' => true, 'version' => App::VERSION, 'build' => App::build()] + self::me($req, $k);
         }, Router::AUTH_NONE);
 
         $r->post('/api/auth/login', function (Request $req) use ($k) {
