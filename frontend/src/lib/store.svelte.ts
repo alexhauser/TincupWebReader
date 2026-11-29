@@ -224,19 +224,33 @@ class Store {
   /** Thread the user is in (reading one of its articles or viewing it). With "hide read", a fully read
    * thread stays listed while it is active and is removed once the user moves on. */
   private activeRoot: string | null = null
+  private pruneTimer: ReturnType<typeof setTimeout> | undefined
+  /** Threads currently being removed by a delayed prune. The thread list animates only these out
+   * (collapsing), so other list changes such as switching groups stay instant. */
+  pruningRoots = new Set<string>()
 
-  setActiveThread(root: string | null): void {
+  /** `delay` (ms): wait before removing the thread that was left, so the list doesn't shift right
+   * after a click; the removal is then animated. Without delay it is removed at once (mobile, where
+   * the list is not visible at that moment). */
+  setActiveThread(root: string | null, opts: { delay?: number } = {}): void {
     if (root === this.activeRoot) return
     this.activeRoot = root
-    this.pruneReadThreads()
+    clearTimeout(this.pruneTimer)
+    if (opts.delay) {
+      this.pruneTimer = setTimeout(() => this.pruneReadThreads(true), opts.delay)
+    } else {
+      this.pruneReadThreads()
+    }
   }
 
   /** "Hide read": drops threads without unread articles from the list, except the active one. */
-  pruneReadThreads(): void {
+  pruneReadThreads(animate = false): void {
     if (!this.prefs.hideRead) return
     const kept = this.threads.filter((x) => x.unread > 0 || x.root === this.activeRoot)
     const removed = this.threads.length - kept.length
     if (removed > 0) {
+      const keptRoots = new Set(kept.map((x) => x.root))
+      this.pruningRoots = animate ? new Set(this.threads.filter((x) => !keptRoots.has(x.root)).map((x) => x.root)) : new Set()
       this.threads = kept
       this.threadsTotal = Math.max(kept.length, this.threadsTotal - removed)
     }

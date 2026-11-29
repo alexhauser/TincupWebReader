@@ -49,6 +49,37 @@ describe('hide read: fully read threads leave the list once the user leaves them
     expect(store.threads.map((t) => t.root)).toEqual(['a'])
   })
 
+  it('with a delay, removes the left thread only later and marks it for the collapse animation', () => {
+    vi.useFakeTimers()
+    try {
+      store.setActiveThread('b')
+      store.threads[1].unread = 0
+      store.setActiveThread('c', { delay: 800 })
+      expect(store.threads.map((t) => t.root)).toEqual(['a', 'b', 'c'])
+      vi.advanceTimersByTime(799)
+      expect(store.threads).toHaveLength(3)
+      vi.advanceTimersByTime(1)
+      expect(store.threads.map((t) => t.root)).toEqual(['a', 'c'])
+      expect([...store.pruningRoots]).toEqual(['b'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a pending delayed removal never removes the thread the user went back to', () => {
+    vi.useFakeTimers()
+    try {
+      store.setActiveThread('b')
+      store.threads[1].unread = 0
+      store.setActiveThread('c', { delay: 800 })
+      store.setActiveThread('b', { delay: 800 }) // clicked back into it before it was removed
+      vi.advanceTimersByTime(1000)
+      expect(store.threads.map((t) => t.root)).toEqual(['a', 'b', 'c'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps everything when read threads are shown', () => {
     store.prefs.hideRead = false
     store.setActiveThread('b')

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { slide } from 'svelte/transition'
   import { store } from '../lib/store.svelte'
   import { router } from '../lib/router.svelte'
   import { nav } from '../lib/nav.svelte'
@@ -25,6 +26,10 @@
     : store.threadItems)
 
   let listEl: HTMLElement | undefined = $state()
+
+  // Read threads removed by "hide read" collapse instead of vanishing (see store.pruneReadThreads)
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const collapse = (root: string) => ({ duration: !reduceMotion && store.pruningRoots.has(root) ? 250 : 0 })
 
   // Keep the selected thread in view
   $effect(() => {
@@ -143,7 +148,7 @@
         {#each visibleThreads as th (th.root)}
           {@const selected = th.root === currentRoot}
           {@const expanded = selected && !nav.mobile && store.threadRoot === th.root && treeItems.some((i) => i.id !== th.articleId)}
-          <li data-root={th.root} class:selected>
+          <li data-root={th.root} class:selected out:slide={collapse(th.root)}>
             <a class="row" class:unread={th.unread > 0} class:root-unread={!th.isRead} class:current={th.articleId === currentArticleId}
               href={nav.mobile && th.total > 1 ? `#/g/${groupId}/t/${encodeURIComponent(th.root)}` : `#/g/${groupId}/a/${th.articleId}`}
               onclick={(e) => { e.preventDefault(); open(e, th) }}

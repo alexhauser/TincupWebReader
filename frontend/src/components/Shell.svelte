@@ -107,7 +107,8 @@
   })
   $effect(() => {
     const root = activeRoot
-    if (root !== undefined) untrack(() => store.setActiveThread(root))
+    // Desktop: the list stays visible, so let the click settle before the left thread collapses
+    if (root !== undefined) untrack(() => store.setActiveThread(root, { delay: nav.mobile ? 0 : 800 }))
   })
 
   // Close the drawer on navigation
