@@ -204,12 +204,41 @@ class Store {
         unreadOnly: this.prefs.hideRead, sort: this.prefs.threadSort, limit, offset,
       })
       if (req !== this.threadsRequest) return
-      this.threads = reset ? res.threads : [...this.threads, ...res.threads]
+      let threads = res.threads
+      // With "hide read" the server leaves out fully read threads; keep the one being read in place
+      const keep = reset && this.prefs.hideRead && this.activeRoot !== null
+        ? this.threads.findIndex((x) => x.root === this.activeRoot) : -1
+      if (keep >= 0 && !threads.some((x) => x.root === this.activeRoot)) {
+        threads = [...threads]
+        threads.splice(Math.min(keep, threads.length), 0, this.threads[keep])
+      }
+      this.threads = reset ? threads : [...this.threads, ...threads]
       this.threadsTotal = res.total
     } catch (e) {
       if (req === this.threadsRequest) this.threadsError = (e as Error).message
     } finally {
       if (req === this.threadsRequest) this.threadsLoading = false
+    }
+  }
+
+  /** Thread the user is in (reading one of its articles or viewing it). With "hide read", a fully read
+   * thread stays listed while it is active and is removed once the user moves on. */
+  private activeRoot: string | null = null
+
+  setActiveThread(root: string | null): void {
+    if (root === this.activeRoot) return
+    this.activeRoot = root
+    this.pruneReadThreads()
+  }
+
+  /** "Hide read": drops threads without unread articles from the list, except the active one. */
+  pruneReadThreads(): void {
+    if (!this.prefs.hideRead) return
+    const kept = this.threads.filter((x) => x.unread > 0 || x.root === this.activeRoot)
+    const removed = this.threads.length - kept.length
+    if (removed > 0) {
+      this.threads = kept
+      this.threadsTotal = Math.max(kept.length, this.threadsTotal - removed)
     }
   }
 

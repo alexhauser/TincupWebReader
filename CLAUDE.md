@@ -65,8 +65,8 @@ php deploy/deploy.php release patch|minor|major|x.y.z   # bump version, commit, 
   `frontend/package.json` and `package-lock.json` must match. Never edit them by hand – use
   `php deploy/deploy.php release patch|minor|major|x.y.z` (clean tree required). It commits
   "Release vX.Y.Z" and creates the annotated tag `vX.Y.Z`; it does not push.
-- Patch = fixes only, minor = new features or behaviour changes (pre-1.0, breaking changes also go
-  into minor). Only cut a release when the user asks for one.
+- Patch = fixes and small behaviour tweaks, minor = new features or larger behaviour changes (pre-1.0,
+  breaking changes also go into minor). The user decides the level; only cut a release when asked.
 - Each deployment writes `build.json` (git commit, `dirty` flag; git-ignored) next to the code.
   `App::build()` reads it; `/api/session` returns `version` + `build`, Settings → About shows
   "0.2.0 (84cb999)". Without `build.json` (local checkout) `build` is null.

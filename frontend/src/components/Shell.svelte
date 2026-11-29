@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { store } from '../lib/store.svelte'
   import { router } from '../lib/router.svelte'
   import { t } from '../lib/i18n'
@@ -91,6 +91,23 @@
     store.openArticle(articleId).then((a) => {
       if (a && store.threadRoot !== a.root) store.loadThread(gid, a.root).catch(() => {})
     })
+  })
+
+  // Track the thread the user is in. "Hide read" removes a fully read thread from the list only once
+  // the user leaves it (other thread, next unread, back to the list), not while it is still open.
+  // undefined = unknown yet (article loading) or a page like compose/settings: keep the current state.
+  const activeRoot = $derived.by((): string | null | undefined => {
+    if (route.name === 'thread') return route.root
+    if (route.name === 'article') {
+      if (store.article?.id === route.articleId) return store.article.root
+      if (store.threadItems.some((i) => i.id === route.articleId)) return store.threadRoot
+      return undefined
+    }
+    return route.name === 'group' || route.name === 'home' ? null : undefined
+  })
+  $effect(() => {
+    const root = activeRoot
+    if (root !== undefined) untrack(() => store.setActiveThread(root))
   })
 
   // Close the drawer on navigation
