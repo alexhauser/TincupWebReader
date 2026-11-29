@@ -19,6 +19,23 @@ so every device sees the same state.
   session management, API tokens for other clients (see [docs/api.md](docs/api.md)).
 - **Interface:** English and German, light and dark theme, installable as a PWA.
 
+## Screenshots
+
+Desktop: groups, threaded article list and reading pane side by side.
+
+![Desktop, light theme](docs/screenshots/desktop-light.png)
+
+![Desktop, dark theme](docs/screenshots/desktop-dark.png)
+
+Mobile: thread list, article and reply.
+
+| Thread list | Article | Reply |
+|---|---|---|
+| <img src="docs/screenshots/mobile-threads-light.png" alt="Thread list on a phone, light theme" width="260"> | <img src="docs/screenshots/mobile-article-light.png" alt="Article on a phone, light theme" width="260"> | <img src="docs/screenshots/mobile-compose-light.png" alt="Writing a reply on a phone, light theme" width="260"> |
+| <img src="docs/screenshots/mobile-threads-dark.png" alt="Thread list on a phone, dark theme" width="260"> | <img src="docs/screenshots/mobile-article-dark.png" alt="Article on a phone, dark theme" width="260"> | <img src="docs/screenshots/mobile-compose-dark.png" alt="Writing a reply on a phone, dark theme" width="260"> |
+
+The screenshots show made-up demo content; all names and addresses are fictional.
+
 ## Architecture
 
 | Part | Technology |
