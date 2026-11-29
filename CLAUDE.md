@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-Tincup Web Reader: web NNTP newsreader, companion to the Tincup Newsreader Android app
-(`../TincupNewsreader`). Feature parity with the Android app is a goal. User-facing docs are in
+Tincup Web Reader: web NNTP newsreader, used as an installable PWA on desktop and mobile.
+User-facing docs are in
 `README.md`, the HTTP API in `docs/api.md`.
 
 ## Hosting constraints (important)
@@ -54,7 +54,7 @@ php deploy/deploy.php release patch|minor|major|x.y.z   # bump version, commit, 
   `deploy/config.production.php` (holds `app_key`, `setup_token`, `cron_token`). Never commit them.
 - Routes: `Router::AUTH_USER` (default), `AUTH_ADMIN`, `AUTH_NONE` (session optional),
   `AUTH_TOKEN` (no session lookup at all; handler checks a config token – works before migrations).
-- State changes that the Android app should see must be recorded via `ChangeLog`.
+- State changes that API clients should see (via `/api/sync/changes`) must be recorded via `ChangeLog`.
 - libcurl does not reuse FTPS control connections; `deploy.php` therefore forbids reuse and retries
   (the host limits concurrent FTP connections).
 - `backend/tests/fixtures` are byte-exact (CRLF, `-text` in `.gitattributes`).

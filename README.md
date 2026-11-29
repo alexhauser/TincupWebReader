@@ -1,8 +1,7 @@
 # Tincup Web Reader
 
-A web-based NNTP newsgroup reader for desktop and mobile browsers. It is the web companion of
-the *Tincup Newsreader* Android app: subscriptions and read/unread state live on your own server,
-so every device sees the same state.
+A web-based NNTP newsgroup reader for desktop and mobile browsers. Subscriptions and read/unread
+state live on your own server, so every device sees the same state.
 
 - **Reading:** threaded group view (tree order), unread counters per group, thread and server, hide read,
   mark read/unread per article, thread, group or server, next-unread navigation, keyboard shortcuts
