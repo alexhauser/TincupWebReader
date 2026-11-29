@@ -122,7 +122,7 @@
         {/if}
       </section>
     {/each}
-    {#if store.prefs.hideRead && !anyVisible && store.servers.length > 0}
+    {#if store.prefs.hideRead && !anyVisible && store.servers.length > 0 && store.servers.every(isCollapsed)}
       <p class="none">{t('No unread items available.')}</p>
     {/if}
   </nav>
