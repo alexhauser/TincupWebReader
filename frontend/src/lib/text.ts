@@ -24,31 +24,70 @@ function getLastWord(text: string): string {
 }
 
 /**
- * Port of the Android app's "remove excess line breaks" heuristic: detects the wrap width of a
- * hard-wrapped message and joins lines that were wrapped by the sender's software.
+ * Lines laid out on purpose: tables and columns (tabs, runs of spaces inside the line, "|" cells),
+ * rules and boxes (----, ====, +--+, box drawing characters). They are never joined.
+ * Two spaces after a sentence end ("end.  Next") are ordinary prose.
+ */
+function isPreformatted(line: string): boolean {
+  const t = line.trim()
+  if (t === '') return false
+  return /\t/.test(t) || / {3,}/.test(t) || /[^.!?:;, ] {2}\S/.test(t) || /\|.*\|/.test(t)
+    || /^[-=_*#~+|.:\s]{4,}$/.test(t) || /[─-╿]/.test(t)
+}
+
+/** Start of a list item ("- x", "* x", "• x", "1. x", "2) x"): never joined to the line before. */
+function isListItem(line: string): boolean {
+  return /^\s*(?:[-*•+]|\d{1,3}[.)])\s+\S/.test(line)
+}
+
+/** Column where the text after a short lead-in starts ("Peter: You…" → 7, "- item" → 2), or -1.
+ * Continuation lines of a hanging indent are indented to this column. */
+function hangingColumn(line: string): number {
+  const m = /^(\s*\S{1,20}\s+)\S/.exec(line)
+  return m ? m[1].length : -1
+}
+
+function leadingWhitespace(line: string): string {
+  return /^[ \t]*/.exec(line)![0]
+}
+
+/**
+ * "Remove excess line breaks", based on the Android app's heuristic: detects the wrap width of a
+ * hard-wrapped message and joins lines that were wrapped by the sender's software. Only running text
+ * is joined: hanging indents ("Name: text" with aligned continuation lines) are joined without their
+ * indentation, while tables, ASCII art, code-like indented blocks, list items and the signature stay
+ * as they are.
  */
 export function removeExcessLineBreaks(message: string): string {
-  const lines = message.split('\n')
-  if (lines.length < 2) return message
+  const all = message.split('\n')
+  if (all.length < 2) return message
+  // The signature is left exactly as written
+  const sigAt = all.indexOf('-- ')
+  const lines = sigAt >= 0 ? all.slice(0, sigAt) : all
+  const signature = sigAt >= 0 ? all.slice(sigAt) : []
 
   let longest = 0
   for (const line of lines) {
-    if (line.length > longest && !containsLink(line) && !line.trim().startsWith('>')) {
+    if (line.length > longest && !containsLink(line) && !line.trim().startsWith('>') && !isPreformatted(line)) {
       longest = line.length
     }
   }
   if (longest < 30 || longest > 120) return message
 
   let result = ''
+  let continued = false // the current line continues the previous one
+  let hangCol = -1 // text column of the paragraph's first line
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const isLast = i === lines.length - 1
-    if (isLast) {
-      result += line
+    if (!continued) hangCol = hangingColumn(line)
+    const text = continued ? line.trimStart() : line
+    if (i === lines.length - 1) {
+      result += text
       break
     }
     if (line === '') {
       result += '\n'
+      continued = false
       continue
     }
     const lastWord = getLastWord(line)
@@ -58,14 +97,23 @@ export function removeExcessLineBreaks(message: string): string {
     const firstWordOfNext = next === '' ? '' : getFirstWord(next)
     const total = line.length + firstWordOfNext.length + (line.endsWith(' ') ? 0 : 1)
     const isQuote = line.trim().startsWith('>')
+    // The next line continues this paragraph if it keeps the indentation, or is indented exactly to
+    // the paragraph's text column (hanging indent). Any other indent change signals structure.
+    const lead = leadingWhitespace(line)
+    const nextLead = leadingWhitespace(next)
+    const indentFits = nextLead === lead
+      || (nextLead.length === hangCol && !nextLead.includes('\t') && !/[;{}]$/.test(next.trim()))
     if (total >= longest && !isEndOfSentence && firstWordOfNext !== '' && /\p{L}/u.test(line)
-        && !firstWordOfNext.startsWith('>') && !isQuote && !line.startsWith('-- ')) {
-      result += line + (line.endsWith(' ') ? '' : ' ')
+        && !firstWordOfNext.startsWith('>') && !isQuote && indentFits
+        && !isPreformatted(line) && !isPreformatted(next) && !isListItem(next)) {
+      result += text + (text.endsWith(' ') ? '' : ' ')
+      continued = true
     } else {
-      result += line + '\n'
+      result += text + '\n'
+      continued = false
     }
   }
-  return result
+  return signature.length ? result + '\n' + signature.join('\n') : result
 }
 
 // ----------------------------------------------------------------------------- body structure
