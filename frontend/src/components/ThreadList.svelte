@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { onDestroy, untrack } from 'svelte'
   import { slide } from 'svelte/transition'
-  import { store } from '../lib/store.svelte'
+  import { LEAVE_DELAY_MS, store } from '../lib/store.svelte'
   import { router } from '../lib/router.svelte'
   import { nav } from '../lib/nav.svelte'
   import { t } from '../lib/i18n'
   import { shortDate, unreadBadge } from '../lib/format'
-  import type { ThreadSummary } from '../lib/types'
+  import type { ThreadItem, ThreadSummary } from '../lib/types'
   import Icon from './Icon.svelte'
   import Menu from './Menu.svelte'
   import ThreadTree from './ThreadTree.svelte'
@@ -25,11 +26,55 @@
     ? store.threadItems.filter((i) => !i.isRead || store.threadUnreadIds.has(i.id) || i.id === currentArticleId)
     : store.threadItems)
 
+  // Desktop: the selected thread shows its articles as a tree below its row
+  const expandedRoot = $derived.by(() => {
+    if (nav.mobile || !currentRoot || store.threadRoot !== currentRoot) return null
+    const th = visibleThreads.find((x) => x.root === currentRoot)
+    return th && treeItems.some((i) => i.id !== th.articleId) ? currentRoot : null
+  })
+
   let listEl: HTMLElement | undefined = $state()
 
   // Read threads removed by "hide read" collapse instead of vanishing (see store.pruneReadThreads)
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const collapse = (root: string) => ({ duration: !reduceMotion && store.pruningRoots.has(root) ? 250 : 0 })
+
+  // The tree of a thread the user just left stays (as a snapshot, the store already holds the next
+  // thread's articles) for LEAVE_DELAY_MS, like the read thread's row, then collapses. If the whole
+  // thread is about to be removed by "hide read", it goes together with its row instead.
+  type TreeSnapshot = { root: string; items: ThreadItem[] }
+  let leaving = $state<TreeSnapshot | null>(null)
+  let shown: TreeSnapshot | null = null
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined
+  let animateLeave = false
+  $effect(() => {
+    const root = expandedRoot
+    const items = treeItems
+    untrack(() => {
+      if (shown && shown.root !== root) startLeaving(shown)
+      shown = root ? { root, items } : null
+      if (root && leaving?.root === root) {
+        animateLeave = false // back in that thread: its live tree replaces the snapshot at once
+        leaving = null
+      }
+    })
+  })
+  function startLeaving(s: TreeSnapshot) {
+    clearTimeout(leaveTimer)
+    animateLeave = false
+    leaving = s
+    const th = store.threads.find((x) => x.root === s.root)
+    const removedWithRow = store.prefs.hideRead && th !== undefined && th.unread === 0
+    // removedWithRow: the snapshot collapses as part of its row; clear it only after that animation
+    // (or if the row stayed after all, e.g. "hide read" was switched off meanwhile)
+    leaveTimer = setTimeout(() => {
+      if (leaving?.root !== s.root) return
+      animateLeave = true
+      leaving = null
+    }, LEAVE_DELAY_MS + (removedWithRow ? 400 : 0))
+  }
+  onDestroy(() => clearTimeout(leaveTimer))
+  const leaveCollapse = () => ({ duration: !reduceMotion && animateLeave ? 250 : 0 })
 
   // Keep the selected thread in view
   $effect(() => {
@@ -147,7 +192,7 @@
       <ul>
         {#each visibleThreads as th (th.root)}
           {@const selected = th.root === currentRoot}
-          {@const expanded = selected && !nav.mobile && store.threadRoot === th.root && treeItems.some((i) => i.id !== th.articleId)}
+          {@const expanded = th.root === expandedRoot}
           <li data-root={th.root} class:selected out:slide={collapse(th.root)}>
             <a class="row" class:unread={th.unread > 0} class:root-unread={!th.isRead} class:current={th.articleId === currentArticleId}
               href={nav.mobile && th.total > 1 ? `#/g/${groupId}/t/${encodeURIComponent(th.root)}` : `#/g/${groupId}/a/${th.articleId}`}
@@ -173,6 +218,10 @@
             </a>
             {#if expanded}
               <ThreadTree items={treeItems} groupId={groupId} currentId={currentArticleId} skipId={th.articleId} compact />
+            {:else if leaving?.root === th.root}
+              <div out:slide={leaveCollapse()}>
+                <ThreadTree items={leaving.items} groupId={groupId} currentId={null} skipId={th.articleId} compact />
+              </div>
             {/if}
           </li>
         {/each}

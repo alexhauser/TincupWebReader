@@ -17,6 +17,8 @@ export interface ConfirmRequest {
 }
 
 const PAGE = 100
+/** Desktop: how long a thread the user left keeps its place (row and tree) before it collapses. */
+export const LEAVE_DELAY_MS = 800
 
 class Store {
   // session

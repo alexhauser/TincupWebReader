@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte'
-  import { store } from '../lib/store.svelte'
+  import { LEAVE_DELAY_MS, store } from '../lib/store.svelte'
   import { router } from '../lib/router.svelte'
   import { t } from '../lib/i18n'
   import { nav } from '../lib/nav.svelte'
@@ -108,7 +108,7 @@
   $effect(() => {
     const root = activeRoot
     // Desktop: the list stays visible, so let the click settle before the left thread collapses
-    if (root !== undefined) untrack(() => store.setActiveThread(root, { delay: nav.mobile ? 0 : 800 }))
+    if (root !== undefined) untrack(() => store.setActiveThread(root, { delay: nav.mobile ? 0 : LEAVE_DELAY_MS }))
   })
 
   // Close the drawer on navigation
