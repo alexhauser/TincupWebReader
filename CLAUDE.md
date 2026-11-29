@@ -6,7 +6,7 @@ User-facing docs are in
 
 ## Hosting constraints (important)
 
-- Target is shared hosting (e.g. Artfiles): PHP 8.x + MySQL, **FTP only (no SSH), no Node.js**,
+- Target is shared hosting: PHP 8.x + MySQL, **FTP only (no SSH), no Node.js**,
   cronjobs from the control panel.
 - Nothing may require a shell on the server, a daemon, or Node at runtime. Server-side maintenance
   goes through token-protected HTTP endpoints (`/api/setup/*`, `/api/cron`).

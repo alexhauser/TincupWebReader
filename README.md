@@ -69,7 +69,7 @@ npm run dev                          # http://localhost:5173 (proxies /api to :8
 Tests: `cd backend && vendor/bin/phpunit` and `cd frontend && npm test`.
 Quick NNTP connectivity check: `php bin/nntp-check.php --host=news.example.com --security=tls --group=some.group`.
 
-## Installation on shared hosting with FTP only (e.g. Artfiles)
+## Installation on shared hosting with FTP only
 
 No SSH is needed. Everything that would normally run on the server's command line (database
 migrations, creating the first account, password recovery, cron) works over HTTPS and is protected by
@@ -86,10 +86,10 @@ domain, `nntp.example.com` for the subdomain the app runs on):
 | `/example.com/tincupwebreader/www` | Document root of the subdomain: the web app and `index.php` |
 | `/example.com/tincupwebreader/app` | Code, `config/config.php`, `var/`. Not reachable from the web |
 
-1. **Subdomain:** in your hosting control panel (Artfiles: DCP), create the subdomain (e.g.
+1. **Subdomain:** in your hosting provider's control panel, create the subdomain (e.g.
    `nntp.example.com`) with the document root `/example.com/tincupwebreader/www`, and enable HTTPS (Let's Encrypt) for it. The app redirects
    all requests to HTTPS.
-2. **Database:** create a MySQL database and user in the DCP and note host, database name, user and password.
+2. **Database:** create a MySQL database and user in the control panel and note host, database name, user and password.
 3. **Deployment settings:** copy `deploy/deploy.env.example` to `deploy/deploy.env` and fill in the FTP
    host and user. Check that it works: `php deploy/deploy.php check`.
 4. **Production config:** run `php deploy/deploy.php`. The first run only creates
@@ -104,14 +104,14 @@ domain, `nntp.example.com` for the subdomain the app runs on):
    `setup_token` from `config.production.php` and create your administrator account. Then enable
    two-factor authentication under *Settings → Security*, add your news server and subscribe to groups.
    Invite others under *Settings → Administration*.
-7. **Cron:** new headers are fetched by a cron job every 5–10 minutes. Either create a DCP cronjob
-   that calls the URL
+7. **Cron:** new headers are fetched by a cron job every 5–10 minutes. Either create a cronjob in the
+   control panel that calls the URL
 
    ```
    https://nntp.example.com/api/cron?token=<cron_token>
    ```
 
-   or, if the DCP can run PHP scripts, the script `/example.com/tincupwebreader/app/bin/sync.php`.
+   or, if your host's cronjobs can run PHP scripts, the script `/example.com/tincupwebreader/app/bin/sync.php`.
    An external service such as cron-job.org can also call the URL. Each server is synced according
    to its own interval. One URL run uses at most `cron_budget` seconds (default 45, automatically
    kept below PHP's `max_execution_time`) and continues on the next run. Old cache entries are purged

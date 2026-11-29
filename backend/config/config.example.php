@@ -3,7 +3,7 @@
 return [
     'db' => [
         // MySQL / MariaDB (production). Host, database name and user are shown in the hosting
-        // control panel (Artfiles DCP -> Datenbanken).
+        // control panel (database section).
         'dsn' => 'mysql:host=localhost;dbname=tincup;charset=utf8mb4',
         'user' => 'tincup',
         'password' => 'change-me',

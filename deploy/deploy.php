@@ -342,7 +342,7 @@ function productionConfig(array $env): array
         $tpl = str_replace('// Copy to config.php and adjust.', '// Production configuration, uploaded by deploy/deploy.php as config/config.php.', $tpl);
         file_put_contents(PROD_CONFIG, $tpl);
         fail("Created deploy/config.production.php with new keys.\n"
-            . "Enter the MySQL database settings (Artfiles DCP -> Datenbanken) and run the deployment again.\n"
+            . "Enter the MySQL database settings (from your hosting control panel) and run the deployment again.\n"
             . "Keep a backup of this file: without app_key stored NNTP passwords and TOTP secrets are lost.");
     }
     $config = require PROD_CONFIG;
