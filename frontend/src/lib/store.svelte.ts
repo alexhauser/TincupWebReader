@@ -1,6 +1,6 @@
 // Central application state (Svelte 5 runes).
 import { api, ApiError, setCsrfToken, setUnauthenticatedHandler } from './api'
-import { setLanguage, t } from './i18n'
+import { setLanguage, t, tServer } from './i18n'
 import type { Article, Group, Prefs, Server, SessionInfo, SyncResult, ThreadItem, ThreadSummary, User } from './types'
 
 export interface Toast {
@@ -405,7 +405,7 @@ class Store {
     try {
       for (let round = 0; round < 30; round++) {
         const res = await api.post<SyncResult>('sync', { serverId: opts.serverId, groupIds: opts.groupIds })
-        const errors = res.servers.filter((s) => s.error).map((s) => `${this.server(s.serverId)?.name ?? s.serverId}: ${s.error}`)
+        const errors = res.servers.filter((s) => s.error).map((s) => `${this.server(s.serverId)?.name ?? s.serverId}: ${tServer(s.error ?? '')}`)
         total += res.servers.reduce((n, s) => n + s.newArticles, 0)
         if (errors.length) this.syncError = errors.join('; ')
         this.syncStatus = t('{n} new articles', { n: total })

@@ -1,12 +1,14 @@
 // Small fetch wrapper for the PHP JSON API. Adds the CSRF header and turns errors into ApiError.
 
+import { tServer } from './i18n'
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
     message: string,
   ) {
-    super(message)
+    super(tServer(message))
   }
 }
 

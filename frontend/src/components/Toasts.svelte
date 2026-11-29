@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n'
   import { store } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
 </script>
@@ -10,7 +11,7 @@
       {#if toast.action}
         <button class="btn ghost small action" onclick={() => { toast.action!.run(); store.dismissToast(toast.id) }}>{toast.action.label}</button>
       {/if}
-      <button class="icon-btn close" aria-label="Close" onclick={() => store.dismissToast(toast.id)}><Icon name="close" size={18} /></button>
+      <button class="icon-btn close" aria-label={t('Close')} onclick={() => store.dismissToast(toast.id)}><Icon name="close" size={18} /></button>
     </div>
   {/each}
 </div>

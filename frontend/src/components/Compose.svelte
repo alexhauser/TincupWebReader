@@ -174,7 +174,9 @@
       if (syncGroups.length) window.setTimeout(() => store.sync({ serverId: serverId!, groupIds: syncGroups, quiet: true }), 2500)
       goBack()
     } catch (e) {
-      error = t('Posting failed: {error}', { error: (e as Error).message })
+      // The NNTP error for a rejected post already starts with "Posting failed: "; don't repeat it.
+      const message = (e as Error).message
+      error = message.startsWith(t('Posting failed: {error}', { error: '' })) ? message : t('Posting failed: {error}', { error: message })
     } finally {
       sending = false
     }

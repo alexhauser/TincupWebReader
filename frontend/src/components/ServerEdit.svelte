@@ -3,7 +3,7 @@
   import { api } from '../lib/api'
   import { store } from '../lib/store.svelte'
   import { router } from '../lib/router.svelte'
-  import { t } from '../lib/i18n'
+  import { t, tServer } from '../lib/i18n'
   import type { Security, Server } from '../lib/types'
   import Icon from './Icon.svelte'
   import PageHeader from './PageHeader.svelte'
@@ -237,7 +237,7 @@
 
       {#if testResult}
         <p class:error-text={!testResult.ok} class="test-result">
-          {testResult.ok ? t('Connection successful.') : t('Connection failed: {error}', { error: testResult.error ?? '' })}
+          {testResult.ok ? t('Connection successful.') : t('Connection failed: {error}', { error: tServer(testResult.error ?? '') })}
           {#if testResult.ok && testResult.postingAllowed === false} · {t('Posting not allowed on this server')}{/if}
         </p>
       {/if}

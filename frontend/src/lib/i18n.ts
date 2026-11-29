@@ -88,6 +88,7 @@ const de: Record<string, string> = {
   'Missing article': 'Fehlender Artikel',
 
   // Article view
+  'Article': 'Artikel',
   'Reply': 'Antworten',
   'Previous': 'Zurück',
   'Next': 'Weiter',
@@ -266,7 +267,121 @@ const de: Record<string, string> = {
   'Show this help': 'Diese Hilfe anzeigen',
 }
 
+// Messages produced by the backend (API errors, NNTP errors in sync and connection test results).
+// The backend always answers in English; tServer() translates them. Keys with {placeholders} match
+// messages with variable parts (server responses, names).
+const deServer: Record<string, string> = {
+  // Client-side (api.ts)
+  'The server could not be reached.': 'Der Server ist nicht erreichbar.',
+  'You are offline.': 'Du bist offline.',
+  'Request failed ({status})': 'Anfrage fehlgeschlagen ({status})',
+
+  // HTTP / auth
+  'Please log in': 'Bitte melde dich an',
+  'Login required': 'Anmeldung erforderlich',
+  'Administrator privileges required': 'Administratorrechte erforderlich',
+  'An internal error occurred': 'Ein interner Fehler ist aufgetreten',
+  'Request body is not valid JSON': 'Der Request-Body ist kein gültiges JSON',
+  'Method not allowed': 'Methode nicht erlaubt',
+  'Not found': 'Nicht gefunden',
+  'Invalid token': 'Ungültiges Token',
+  'Setup has already been completed': 'Die Einrichtung wurde bereits abgeschlossen',
+  'No such user': 'Benutzer nicht gefunden',
+  'You cannot change your own account here': 'Du kannst dein eigenes Konto hier nicht ändern',
+  'You cannot delete your own account': 'Du kannst dein eigenes Konto nicht löschen',
+  'Please enter a valid email address': 'Bitte gib eine gültige Email-Adresse ein',
+  'A user with this email address already exists': 'Es gibt bereits einen Benutzer mit dieser Email-Adresse',
+  'The password must be at least {n} characters long': 'Das Passwort muss mindestens {n} Zeichen lang sein',
+  'The current password is incorrect': 'Das aktuelle Passwort ist falsch',
+  'The password is incorrect': 'Das Passwort ist falsch',
+  'Invalid email address or password': 'Ungültige Email-Adresse oder falsches Passwort',
+  'No pending two-factor login': 'Keine ausstehende Zwei-Faktor-Anmeldung',
+  'Invalid authentication code': 'Ungültiger Authentifizierungscode',
+  'Too many failed attempts. Please wait 15 minutes and try again.': 'Zu viele fehlgeschlagene Versuche. Bitte warte 15 Minuten und versuche es dann erneut.',
+  'Invalid or missing CSRF token. Please reload the page.': 'Ungültiges oder fehlendes CSRF-Token. Bitte lade die Seite neu.',
+  'Cross-origin request rejected': 'Ursprungsfremde Anfrage abgelehnt',
+  'Invalid secret': 'Ungültiger Schlüssel',
+  'The code is not valid. Check the time on your device and try again.': 'Der Code ist ungültig. Prüfe die Uhrzeit auf deinem Gerät und versuche es erneut.',
+  'This invitation link is invalid or has expired': 'Dieser Einladungslink ist ungültig oder abgelaufen',
+
+  // Articles, groups, posting, servers
+  'Article not found': 'Artikel nicht gefunden',
+  'The article is no longer available on the server (it may have expired or been cancelled).': 'Der Artikel ist auf dem Server nicht mehr verfügbar (er ist möglicherweise abgelaufen oder wurde zurückgezogen).',
+  'Attachment not found': 'Anhang nicht gefunden',
+  'Attachment "{name}" is too large or could not be uploaded': 'Der Anhang "{name}" ist zu groß oder konnte nicht hochgeladen werden',
+  'Please enter at least 2 characters': 'Bitte gib mindestens 2 Zeichen ein',
+  'Newsgroup not found': 'Newsgroup nicht gefunden',
+  'Invalid newsgroup name': 'Ungültiger Newsgroup-Name',
+  'Invalid newsgroup name: {name}': 'Ungültiger Newsgroup-Name: {name}',
+  'The server does not carry this newsgroup': 'Der Server führt diese Newsgroup nicht',
+  'Please select at least one newsgroup': 'Bitte wähle mindestens eine Newsgroup aus',
+  'Please enter a subject': 'Bitte gib einen Betreff ein',
+  'The message is empty': 'Die Nachricht ist leer',
+  'Please set your name and email address in the server settings first': 'Bitte lege zuerst Name und Email-Adresse in den Server-Einstellungen fest',
+  'The referenced article belongs to another server': 'Der referenzierte Artikel gehört zu einem anderen Server',
+  'Server not found': 'Server nicht gefunden',
+  'Please enter a valid host name': 'Bitte gib einen gültigen Hostnamen ein',
+  'Invalid security mode': 'Ungültige Verbindungssicherheit',
+  'Invalid port': 'Ungültiger Port',
+
+  // NNTP client
+  'Unable to connect to {host}: {detail}': 'Verbindung zu {host} nicht möglich: {detail}',
+  'Server refused connection: {detail}': 'Der Server hat die Verbindung abgelehnt: {detail}',
+  'STARTTLS not supported by server: {detail}': 'STARTTLS wird vom Server nicht unterstützt: {detail}',
+  'TLS negotiation failed': 'TLS-Aushandlung fehlgeschlagen',
+  'Authentication failed: {detail}': 'Authentifizierung fehlgeschlagen: {detail}',
+  'Posting not allowed: {detail}': 'Posten nicht erlaubt: {detail}',
+  'Posting failed: {detail}': 'Posting fehlgeschlagen: {detail}',
+  'Connection lost while writing': 'Verbindung beim Senden verloren',
+  'Timeout while reading from server': 'Zeitüberschreitung beim Lesen vom Server',
+  'Connection closed by server': 'Verbindung vom Server geschlossen',
+  'Invalid response from server: {detail}': 'Ungültige Antwort vom Server: {detail}',
+  '{command} failed: {detail}': '{command} fehlgeschlagen: {detail}',
+}
+
 const dictionaries: Record<string, Record<string, string>> = { de }
+const serverDictionaries: Record<string, Record<string, string>> = { de: deServer }
+
+type Pattern = { re: RegExp; names: string[]; target: string }
+const patternCache = new Map<string, Pattern[]>()
+
+function serverPatterns(language: string): Pattern[] {
+  let list = patternCache.get(language)
+  if (list) return list
+  list = []
+  for (const [key, target] of Object.entries(serverDictionaries[language] ?? {})) {
+    const names: string[] = []
+    const parts = key.split(/\{(\w+)\}/)
+    if (parts.length === 1) continue
+    let re = '^'
+    parts.forEach((p, i) => {
+      if (i % 2) {
+        names.push(p)
+        re += '(.+?)'
+      } else {
+        re += p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      }
+    })
+    list.push({ re: new RegExp(re + '$', 's'), names, target })
+  }
+  patternCache.set(language, list)
+  return list
+}
+
+/** Translates a message that came from the backend (or the API client); unknown messages are returned as is. */
+export function tServer(message: string): string {
+  const dict = serverDictionaries[lang]
+  if (!dict || !message) return message
+  if (dict[message]) return dict[message]
+  for (const { re, names, target } of serverPatterns(lang)) {
+    const m = re.exec(message)
+    if (!m) continue
+    let s = target
+    names.forEach((n, i) => (s = s.replaceAll('{' + n + '}', m[i + 1])))
+    return s
+  }
+  return message
+}
 
 let lang = 'en'
 

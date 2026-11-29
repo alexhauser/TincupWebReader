@@ -138,7 +138,7 @@
     ]} />
   </header>
 
-  <div class="scroll" id="article-scroll" role="region" aria-label="Article" bind:this={scrollEl}
+  <div class="scroll" id="article-scroll" role="region" aria-label={t('Article')} bind:this={scrollEl}
     ontouchstart={touchStart} ontouchmove={touchMove} ontouchend={touchEnd}
     style:transform={swipeOffset ? `translateX(${swipeOffset}px)` : undefined}>
     {#if store.articleLoading && !article}
