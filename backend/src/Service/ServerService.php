@@ -13,7 +13,7 @@ final class ServerService
 {
     public const COLORS = ['#F44336', '#3F51B5', '#43A047', '#F4511E', '#546E7A', '#1E88E5', '#E91E63'];
     public const SYNC_INTERVALS = [15, 30, 60, 120, 240, 480, 1440];
-    public const DEFAULT_SIGNATURE = "--\nSent with Tincup Web Reader";
+    public const DEFAULT_SIGNATURE = "-- \nSent with Tincup Web Reader";
 
     private Db $db;
 

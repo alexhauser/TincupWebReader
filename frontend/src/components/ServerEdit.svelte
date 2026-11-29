@@ -27,7 +27,7 @@
   let password = $state('')
   let fromName = $state(store.user?.displayName ?? '')
   let fromEmail = $state('')
-  let signature = $state('--\nSent with Tincup Web Reader')
+  let signature = $state('-- \nSent with Tincup Web Reader')
   let color = $state(COLORS[1])
   let maxArticles = $state(500)
   let syncEnabled = $state(true)
