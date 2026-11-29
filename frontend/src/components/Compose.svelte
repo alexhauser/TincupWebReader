@@ -5,10 +5,11 @@
   import { router } from '../lib/router.svelte'
   import { nav } from '../lib/nav.svelte'
   import { t } from '../lib/i18n'
-  import { longDate } from '../lib/format'
-  import { formatSize, quoteForReply, replySubject } from '../lib/text'
+  import { longDate, shortDate } from '../lib/format'
+  import { formatSize, quoteForReply, removeExcessLineBreaks, replySubject } from '../lib/text'
   import type { Article } from '../lib/types'
   import Icon from './Icon.svelte'
+  import ArticleBody from './ArticleBody.svelte'
 
   let { groupId, replyTo, serverId: serverParam }: { groupId?: number; replyTo?: number; serverId?: number } = $props()
 
@@ -23,6 +24,7 @@
   let sending = $state(false)
   let error = $state<string | null>(null)
   let ready = $state(false)
+  let previewing = $state(false)
   let initialBody = ''
   let textarea: HTMLTextAreaElement | undefined = $state()
   let fileInput: HTMLInputElement | undefined = $state()
@@ -32,6 +34,12 @@
   const serverGroups = $derived(store.groups.filter((g) => g.serverId === serverId))
   const totalSize = $derived(files.reduce((n, f) => n + f.size, 0))
   const followupPoster = $derived(reference?.headers.followupTo.length === 1 && reference.headers.followupTo[0].toLowerCase() === 'poster')
+  // Rendered the way the article view will show it (trailing whitespace is trimmed when posting)
+  const previewText = $derived.by(() => {
+    if (!previewing) return ''
+    const text = body.replace(/\s+$/, '')
+    return store.prefs.reflow ? removeExcessLineBreaks(text) : text
+  })
 
   onMount(async () => {
     const group = store.group(groupId)
@@ -182,20 +190,35 @@
     }
   }
 
+  async function togglePreview() {
+    if (groupInput.trim()) addGroup(groupInput)
+    previewing = !previewing
+    if (!previewing) {
+      await tick()
+      textarea?.focus()
+    }
+  }
+
   function onKey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault()
-      send()
+      if (!sendDisabled) send()
     }
   }
+
+  const sendDisabled = $derived(sending || !ready || !newsgroups.length && !groupInput.trim() || !subject.trim() || !server?.fromEmail)
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 <div class="compose">
   <header class="bar">
     <button class="icon-btn" aria-label={t('Discard')} title={t('Discard')} onclick={discard}><Icon name="close" /></button>
     <h1 class="grow truncate">{reference ? t('Reply') : t('Compose')}</h1>
+    <button class="icon-btn" class:active={previewing} aria-pressed={previewing} aria-label={previewing ? t('Back to editing') : t('Preview')}
+      title={previewing ? t('Back to editing') : t('Preview')} onclick={togglePreview} disabled={!ready}><Icon name={previewing ? 'edit' : 'eye'} /></button>
     <button class="icon-btn" aria-label={t('Attach file')} title={t('Attach file')} onclick={() => fileInput?.click()}><Icon name="attach" /></button>
-    <button class="btn primary" onclick={send} disabled={sending || !ready || !newsgroups.length && !groupInput.trim() || !subject.trim() || !server?.fromEmail} title="Ctrl+Enter">
+    <button class="btn primary" onclick={send} disabled={sendDisabled} title="Ctrl+Enter">
       <Icon name="send" size={18} /> {t('Send')}
     </button>
   </header>
@@ -203,6 +226,37 @@
   <div class="form">
     {#if !ready}
       <div class="empty"><div class="spinner"></div></div>
+    {:else if previewing}
+      <div class="preview" role="region" aria-label={t('Preview')} style:--text-size={store.prefs.textSize + 'px'}>
+        <p class="preview-note"><Icon name="eye" size={16} /> {t('Preview: this is how your message will look.')}</p>
+        <h1 class="p-subject">{subject.trim() || '(no subject)'}</h1>
+        <div class="p-meta">
+          <div class="p-avatar" style:background={store.serverColor(serverId ?? undefined)} aria-hidden="true">
+            {(server?.fromName || '?').trim().charAt(0).toUpperCase()}
+          </div>
+          <div class="grow p-meta-text">
+            <div><strong>{server?.fromName}</strong>
+              {#if server?.fromEmail && server.fromEmail !== server.fromName}<span class="p-email">&lt;{server.fromEmail}&gt;</span>{/if}
+            </div>
+            <div class="p-groups">{t('To:')} {newsgroups.join(', ') || '–'}</div>
+          </div>
+        </div>
+        {#if reference && keepReference}
+          <div class="p-reply"><Icon name="reply" size={16} /> {t('In reply to {name} ({date})', { name: reference.headers.fromName, date: shortDate(reference.headers.date) })}</div>
+        {/if}
+        <ArticleBody text={previewText} attachments={[]} articleId={0} mono={store.prefs.monoFont} />
+        {#if files.length}
+          <section class="p-files">
+            <h3>{t('Attachments')} ({files.length})</h3>
+            <ul>
+              {#each files as f}
+                <li><Icon name="attach" size={16} /> <span class="grow truncate">{f.name}</span> <span class="muted">{formatSize(f.size)}</span></li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      </div>
+      {#if error}<p class="error-text err">{error}</p>{/if}
     {:else}
       {#if store.servers.length > 1 && !reference}
         <div class="row-field">
@@ -254,7 +308,7 @@
         </div>
       {/if}
 
-      <textarea class="body" bind:this={textarea} bind:value={body} onkeydown={onKey} spellcheck="true"></textarea>
+      <textarea class="body" bind:this={textarea} bind:value={body} spellcheck="true"></textarea>
 
       {#if files.length}
         <ul class="files">
@@ -341,4 +395,47 @@
   .files { list-style: none; margin: 0; padding: 6px 12px; border-top: 1px solid var(--border); }
   .files li { display: flex; align-items: center; gap: 10px; padding: 2px 0 2px 6px; }
   .err { padding: 0 16px 12px; }
+  .preview { flex: 1; overflow-y: auto; padding: 14px 20px 40px; }
+  .preview-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 16px;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    font-size: .85rem;
+    color: var(--text-2);
+  }
+  .p-subject { font-size: 1.3rem; margin-bottom: 12px; overflow-wrap: anywhere; }
+  .p-meta { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .p-meta-text { min-width: 0; overflow-wrap: anywhere; }
+  .p-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    flex: none;
+  }
+  .p-email { color: var(--text-3); font-size: .9rem; }
+  .p-groups { color: var(--text-3); font-size: .85rem; }
+  .p-reply {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 14px;
+    padding: 4px 10px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: .85rem;
+  }
+  .p-files { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .p-files h3 { font-size: .9rem; margin: 0 0 6px; color: var(--text-2); }
+  .p-files ul { list-style: none; margin: 0; padding: 0; }
+  .p-files li { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: .9rem; }
 </style>

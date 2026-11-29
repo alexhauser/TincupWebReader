@@ -11,7 +11,7 @@ so every device sees the same state.
   format=flowed, quote colouring, link detection, "remove excess line breaks", raw source view,
   sanitised HTML parts, inline images and attachments, yEnc and uuencode decoding.
 - **Posting:** new posts, replies (Followup-To aware), cross-posting, signature, attachments,
-  format=flowed output, automatic draft saving.
+  format=flowed output, rendered preview before sending, automatic draft saving.
 - **Multiple servers per user:** TLS, STARTTLS, authentication, per-server identity, colour and sync interval.
   NNTP passwords are stored encrypted.
 - **Background sync:** a cron job fetches new headers. Bodies are loaded on demand and cached.
