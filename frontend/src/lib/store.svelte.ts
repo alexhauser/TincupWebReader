@@ -222,6 +222,13 @@ class Store {
       // The article being shown was just marked read by opening it (that happens before the thread loads)
       const shown = this.article?.root === root ? [this.article.id] : []
       this.threadUnreadIds = new Set([...items.filter((i) => !i.isRead).map((i) => i.id), ...shown])
+      // Opening an article of another thread marks it read before its thread is loaded, so the local
+      // counter update can't reach this thread's summary. Resync it from the loaded items.
+      const th = this.threads.find((x) => x.root === root)
+      if (th && items.length > 0) {
+        th.unread = items.filter((i) => !i.isRead).length
+        th.isRead = items.find((i) => i.id === th.articleId)?.isRead ?? th.isRead
+      }
       return items
     } finally {
       this.threadLoading = false
