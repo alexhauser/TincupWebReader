@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ThreadSummary } from './types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ThreadItem, ThreadSummary } from './types'
 
 const get = vi.fn()
 vi.mock('./api', () => ({
@@ -97,6 +97,44 @@ describe('hide read: fully read threads leave the list once the user leaves them
 
     store.setActiveThread(null)
     expect(store.threads.map((t) => t.root)).toEqual(['a', 'c'])
+  })
+})
+
+describe('reloading the list refreshes the open thread tree', () => {
+  const item = (id: number, isRead: boolean): ThreadItem => ({
+    id, messageId: `<${id}>`, subject: '', fromName: '', fromEmail: '', date: 0, parent: null,
+    isRead, hasAttachment: false, depth: 0,
+  })
+
+  beforeEach(() => {
+    get.mockReset()
+    store.prefs.hideRead = true
+    store.setActiveThread(null)
+    store.threadsGroupId = 1
+    store.threadRoot = 'a'
+    store.threadItems = [item(1, true), item(2, true)]
+    store.threadUnreadIds = new Set([2]) // was unread when the thread was opened, read since
+    store.threads = [{ ...thread('a', 0), total: 2 }]
+  })
+
+  afterEach(() => {
+    store.threadRoot = null
+    store.threadItems = []
+  })
+
+  it('reloads the tree when a new article arrived, keeping entries read since opening', async () => {
+    get.mockImplementation(async (path: string) => path.endsWith('/threads')
+      ? { total: 1, threads: [{ ...thread('a', 1), total: 3 }] }
+      : [item(1, true), item(2, true), item(3, false)])
+    await store.loadThreads(1)
+    expect(store.threadItems.map((i) => i.id)).toEqual([1, 2, 3])
+    expect([...store.threadUnreadIds].sort()).toEqual([2, 3])
+  })
+
+  it('leaves the tree alone when nothing changed', async () => {
+    get.mockResolvedValue({ total: 1, threads: [{ ...thread('a', 0), total: 2 }] })
+    await store.loadThreads(1)
+    expect(get).toHaveBeenCalledTimes(1)
   })
 })
 

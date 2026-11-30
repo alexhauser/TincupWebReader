@@ -226,6 +226,13 @@ class Store {
         if (!this.prefs.hideRead) this.autoExpandRoot = null
         else if (only) this.autoExpandRoot = only
         else if (!threads.some((x) => x.root === this.autoExpandRoot)) this.autoExpandRoot = null
+        // The open thread's tree is loaded separately; reload it if new articles arrived (e.g. after
+        // posting a reply) or its read state changed elsewhere, so the tree matches the summary.
+        const open = this.threadRoot ? res.threads.find((x) => x.root === this.threadRoot) : undefined
+        if (open && (open.total !== this.threadItems.length
+          || open.unread !== this.threadItems.filter((i) => !i.isRead).length)) {
+          await this.refreshThread(groupId, open.root).catch(() => {})
+        }
       }
     } catch (e) {
       if (req === this.threadsRequest) this.threadsError = (e as Error).message
@@ -289,6 +296,19 @@ class Store {
     } finally {
       this.threadLoading = false
     }
+  }
+
+  /** Reloads the open thread's tree in place (no loading state). Articles that were unread in the
+   * tree before stay in `threadUnreadIds`, so with "hide read" nothing the user is reading vanishes. */
+  async refreshThread(groupId: number, root: string): Promise<void> {
+    const items = await api.get<ThreadItem[]>(`groups/${groupId}/thread`, { root })
+    if (this.threadRoot !== root) return
+    const ids = new Set(items.map((i) => i.id))
+    this.threadItems = items
+    this.threadUnreadIds = new Set([
+      ...[...this.threadUnreadIds].filter((id) => ids.has(id)),
+      ...items.filter((i) => !i.isRead).map((i) => i.id),
+    ])
   }
 
   // ------------------------------------------------------------------ article
