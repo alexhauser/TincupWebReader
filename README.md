@@ -114,8 +114,11 @@ domain, `nntp.example.com` for the subdomain the app runs on):
    or, if your host's cronjobs can run PHP scripts, the script `/example.com/tincupwebreader/app/bin/sync.php`.
    An external service such as cron-job.org can also call the URL. Each server is synced according
    to its own interval. One URL run uses at most `cron_budget` seconds (default 45, automatically
-   kept below PHP's `max_execution_time`) and continues on the next run. Old cache entries are purged
-   once a day (`retention_days`, `body_retention_days`).
+   kept below PHP's `max_execution_time`) and continues on the next run. For servers with *Also download
+   message texts in the background* enabled, the remaining time of a run is used to download the bodies
+   of cached articles from the last `body_retention_days` (skipping articles larger than
+   `body_prefetch_max_bytes`, default 1 MB). Old cache entries are purged once a day (`retention_days`,
+   `body_retention_days`).
 
 **Updates:** run `php deploy/deploy.php` again. Only changed files are uploaded (a manifest with file
 hashes is kept in `app/.deploy-manifest.json`), files that no longer exist are deleted, and pending

@@ -400,6 +400,33 @@ final class Routes
             return ['done' => $done, 'servers' => $results];
         });
 
+        // Downloads missing article bodies of the cached headers (all servers, one server or some
+        // groups). Time limited like /api/sync - repeat until done.
+        $r->post('/api/bodies', function (Request $req) use ($k) {
+            $userId = $req->userId();
+            $budget = (int)$k->app->config('web_sync_budget', 20);
+            @set_time_limit($budget + 30);
+            ignore_user_abort(true);
+            $deadline = microtime(true) + $budget;
+            $serverIds = $req->int('serverId') ? [$req->int('serverId')] : array_column($k->servers->list($userId), 'id');
+            $groupIds = $req->input('groupIds');
+            $results = [];
+            $done = true;
+            foreach ($serverIds as $sid) {
+                $server = $k->servers->get($userId, (int)$sid);
+                if (microtime(true) >= $deadline) {
+                    $done = false;
+                    break;
+                }
+                $r = $k->bodies->fetchServer($server, $deadline, is_array($groupIds) ? array_map('intval', $groupIds) : null);
+                $results[] = ['serverId' => (int)$sid] + $r;
+                if (!$r['done']) {
+                    $done = false;
+                }
+            }
+            return ['done' => $done, 'servers' => $results];
+        });
+
         $r->get('/api/sync/changes', fn(Request $req) => $k->changeLog->since($req->userId(), (int)$req->query('since', '0'), min(1000, (int)$req->query('limit', '500'))));
 
         // Full state snapshot for API clients (e.g. the Android app) to (re)initialise their state.

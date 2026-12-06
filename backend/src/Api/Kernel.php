@@ -15,6 +15,7 @@ use Tincup\Service\GroupService;
 use Tincup\Service\PostService;
 use Tincup\Service\ServerService;
 use Tincup\Service\SetupService;
+use Tincup\Sync\BodyFetcher;
 use Tincup\Sync\SyncService;
 
 /** HTTP entry point: routing, authentication, CSRF and error handling. */
@@ -26,6 +27,7 @@ final class Kernel
     public readonly GroupService $groups;
     public readonly ArticleService $articles;
     public readonly SyncService $sync;
+    public readonly BodyFetcher $bodies;
     public readonly PostService $posts;
     public readonly SetupService $setup;
     private Router $router;
@@ -37,7 +39,8 @@ final class Kernel
         $this->changeLog = new ChangeLog($db);
         $this->servers = new ServerService($app, $this->changeLog);
         $this->groups = new GroupService($db, $this->servers, $this->changeLog);
-        $this->articles = new ArticleService($db, $this->servers, $this->groups, $this->changeLog);
+        $this->bodies = new BodyFetcher($db, $this->servers, (int)$app->config('body_prefetch_max_bytes'));
+        $this->articles = new ArticleService($db, $this->servers, $this->groups, $this->changeLog, $this->bodies);
         $this->sync = new SyncService($db, $this->servers);
         $this->posts = new PostService($app, $this->servers, $this->articles);
         $this->setup = new SetupService($app, $this->auth);

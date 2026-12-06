@@ -185,6 +185,7 @@
         { label: t('Sort by thread start'), icon: 'sort', onclick: () => setSort('date'), checked: store.prefs.threadSort === 'date' },
         { label: t('Sort by latest activity'), icon: 'sort', onclick: () => setSort('activity'), checked: store.prefs.threadSort === 'activity' },
         { label: t('Search'), icon: 'search', onclick: () => router.go({ name: 'search', q: '', groupId: group.id }) },
+        { label: t('Download message texts'), icon: 'download', onclick: () => store.downloadBodies({ serverId: group.serverId, groupIds: [group.id] }), disabled: store.syncing },
         { label: t('New post'), icon: 'edit', onclick: () => nav.compose() },
       ]} />
     {/if}

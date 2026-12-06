@@ -32,6 +32,7 @@
   let maxArticles = $state(500)
   let syncEnabled = $state(true)
   let syncInterval = $state(60)
+  let downloadBodies = $state(false)
 
   let busy = $state(false)
   let testing = $state(false)
@@ -65,6 +66,7 @@
     maxArticles = s.maxArticles
     syncEnabled = s.syncEnabled
     syncInterval = s.syncInterval
+    downloadBodies = s.downloadBodies
   })
 
   function onSecurityChange() {
@@ -77,7 +79,7 @@
       name, host: host.trim(), port, security, trustAllCerts,
       username: useAuth ? username : '',
       password: useAuth ? (password === '' ? (existing ? null : '') : password) : '',
-      fromName, fromEmail, signature, color, maxArticles, syncEnabled, syncInterval,
+      fromName, fromEmail, signature, color, maxArticles, syncEnabled, syncInterval, downloadBodies,
     }
   }
 
@@ -233,6 +235,8 @@
             <span class="hint">{t('0 = unlimited')}</span>
           </div>
         </div>
+        <label class="check"><input type="checkbox" bind:checked={downloadBodies} disabled={!syncEnabled} /> {t('Also download message texts in the background')}</label>
+        <div class="hint">{t('Makes articles open without delay and lets the full-text search find them. Very large articles (binaries) are skipped.')}</div>
       </section>
 
       {#if testResult}

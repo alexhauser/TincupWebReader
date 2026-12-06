@@ -60,6 +60,11 @@
         {/if}
       </div>
     </div>
+    {#if store.downloadingBodies}
+      <button class="icon-btn" title={t('Stop download')} aria-label={t('Stop download')} onclick={() => store.cancelBodies()}>
+        <Icon name="close" />
+      </button>
+    {/if}
     <button class="icon-btn" class:spinning={store.syncing} title={t('Refresh') + ' (Shift+R)'} aria-label={t('Refresh')} onclick={() => store.sync()} disabled={store.syncing}>
       <Icon name="sync" />
     </button>
@@ -92,6 +97,7 @@
             { label: t('Subscribe'), icon: 'subscribe', onclick: () => router.go({ name: 'subscribe', serverId: server.id }) },
             { label: t('Mark all read'), icon: 'doneAll', onclick: () => markServerRead(server), disabled: unread === 0 },
             { label: t('Refresh'), icon: 'sync', onclick: () => store.sync({ serverId: server.id }) },
+            { label: t('Download message texts'), icon: 'download', onclick: () => store.downloadBodies({ serverId: server.id }), disabled: store.syncing },
             { label: t('Edit server'), icon: 'edit', onclick: () => router.go({ name: 'server', id: server.id }) },
           ]} />
         </div>

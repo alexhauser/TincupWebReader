@@ -7,6 +7,7 @@ use Tincup\Db\Db;
 use Tincup\Http\HttpException;
 use Tincup\Mime\ArticleRenderer;
 use Tincup\Nntp\NntpException;
+use Tincup\Sync\BodyFetcher;
 
 final class ArticleService
 {
@@ -15,6 +16,7 @@ final class ArticleService
         private readonly ServerService $servers,
         private readonly GroupService $groups,
         private readonly ChangeLog $log,
+        private readonly BodyFetcher $bodies,
     ) {
     }
 
@@ -140,26 +142,11 @@ final class ArticleService
             $client->disconnect();
         }
         if ($raw === null) {
+            $this->bodies->markGone((int)$article['id']);
             throw new HttpException(404, 'article_gone', 'The article is no longer available on the server (it may have expired or been cancelled).');
         }
-        $this->storeBody((int)$article['id'], $raw);
+        $this->bodies->storeBody((int)$article['id'], $raw);
         return $raw;
-    }
-
-    public function storeBody(int $articleId, string $raw): void
-    {
-        $rendered = (new ArticleRenderer())->render($raw);
-        $searchText = mb_substr($rendered['text'], 0, 200000);
-        $this->db->transaction(function () use ($articleId, $raw, $searchText, $rendered) {
-            $this->db->exec('DELETE FROM article_bodies WHERE article_id = ?', [$articleId]);
-            $st = $this->db->pdo->prepare('INSERT INTO article_bodies (article_id, raw, search_text, fetched_at) VALUES (?, ?, ?, ?)');
-            $st->bindValue(1, $articleId, \PDO::PARAM_INT);
-            $st->bindValue(2, $raw, \PDO::PARAM_LOB);
-            $st->bindValue(3, $searchText);
-            $st->bindValue(4, time(), \PDO::PARAM_INT);
-            $st->execute();
-            $this->db->exec('UPDATE articles SET has_attachment = ? WHERE id = ?', [$rendered['attachments'] ? 1 : 0, $articleId]);
-        });
     }
 
     /** Full display model of an article. */

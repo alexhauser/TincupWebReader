@@ -230,6 +230,23 @@ final class ApiTest extends TestCase
         $this->assertSame(0, (int)$db->value('SELECT COUNT(*) FROM articles'));
     }
 
+    public function testBodyDownloadSettingAndEndpoint(): void
+    {
+        $this->login();
+        $server = $this->json($this->call('POST', '/api/servers', ['host' => 'news.example.com']));
+        $this->assertFalse($server['downloadBodies']);
+        $server = $this->json($this->call('PUT', "/api/servers/{$server['id']}", ['host' => 'news.example.com', 'downloadBodies' => true]));
+        $this->assertTrue($server['downloadBodies']);
+        // Omitting the field keeps the stored value
+        $server = $this->json($this->call('PUT', "/api/servers/{$server['id']}", ['host' => 'news.example.com']));
+        $this->assertTrue($server['downloadBodies']);
+
+        // No subscribed groups -> nothing to do, no connection attempt
+        $res = $this->json($this->call('POST', '/api/bodies', ['serverId' => $server['id']]));
+        $this->assertTrue($res['done']);
+        $this->assertSame(['serverId' => $server['id'], 'done' => true, 'fetched' => 0, 'gone' => 0, 'remaining' => 0, 'error' => null], $res['servers'][0]);
+    }
+
     public function testBearerTokenAndReadByMessageId(): void
     {
         $this->login();

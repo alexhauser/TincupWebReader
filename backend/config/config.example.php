@@ -39,6 +39,10 @@ return [
     'retention_days' => 180,
     'body_retention_days' => 60,
 
+    // "Download message texts" (manual, or automatically per server during the cron run) skips
+    // articles larger than this many bytes (binaries). 0 = no limit.
+    'body_prefetch_max_bytes' => 1000000,
+
     // Time budget (seconds) for a manual sync triggered from the web UI per request.
     'web_sync_budget' => 20,
 

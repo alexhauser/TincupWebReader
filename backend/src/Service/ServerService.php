@@ -55,6 +55,7 @@ final class ServerService
             'maxArticles' => (int)$row['max_articles'],
             'syncEnabled' => (bool)$row['sync_enabled'],
             'syncInterval' => (int)$row['sync_interval'],
+            'downloadBodies' => (bool)($row['download_bodies'] ?? false),
             'lastSyncAt' => $row['last_sync_at'] !== null ? (int)$row['last_sync_at'] : null,
             'lastSyncError' => $row['last_sync_error'],
             'groupsListedAt' => $row['groups_listed_at'] !== null ? (int)$row['groups_listed_at'] : null,
@@ -103,6 +104,7 @@ final class ServerService
             'max_articles' => max(0, min(100000, (int)($in['maxArticles'] ?? 500))),
             'sync_enabled' => array_key_exists('syncEnabled', $in) ? (!empty($in['syncEnabled']) ? 1 : 0) : 1,
             'sync_interval' => $interval,
+            'download_bodies' => array_key_exists('downloadBodies', $in) ? (!empty($in['downloadBodies']) ? 1 : 0) : (int)($existing['download_bodies'] ?? 0),
         ];
         if (array_key_exists('password', $in) && $in['password'] !== null) {
             $pw = (string)$in['password'];

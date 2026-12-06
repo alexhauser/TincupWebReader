@@ -1,7 +1,7 @@
 // Central application state (Svelte 5 runes).
 import { api, ApiError, setCsrfToken, setUnauthenticatedHandler } from './api'
 import { setLanguage, t, tServer } from './i18n'
-import type { Article, Group, Prefs, Server, SessionInfo, SyncResult, ThreadItem, ThreadSummary, User } from './types'
+import type { Article, BodiesResult, Group, Prefs, Server, SessionInfo, SyncResult, ThreadItem, ThreadSummary, User } from './types'
 
 export interface Toast {
   id: number
@@ -65,6 +65,8 @@ class Store {
   syncing = $state(false)
   syncStatus = $state<string | null>(null)
   syncError = $state<string | null>(null)
+  downloadingBodies = $state(false)
+  private bodiesCancelled = false
   drawerOpen = $state(false)
   toasts = $state<Toast[]>([])
   confirmRequest = $state<ConfirmRequest | null>(null)
@@ -444,6 +446,50 @@ class Store {
         if (!this.syncing) this.syncStatus = null
       }, 4000)
     }
+  }
+
+  /**
+   * Downloads the bodies of all cached headers that have none yet (all servers, one server or
+   * some groups), in time-limited rounds until done or cancelled. Shares the sync status line.
+   */
+  async downloadBodies(opts: { serverId?: number; groupIds?: number[] } = {}): Promise<void> {
+    if (this.syncing) return
+    this.syncing = true
+    this.downloadingBodies = true
+    this.bodiesCancelled = false
+    this.syncError = null
+    this.syncStatus = t('Downloading message texts…')
+    let fetched = 0
+    let remaining = 0
+    try {
+      for (let round = 0; round < 300 && !this.bodiesCancelled; round++) {
+        const res = await api.post<BodiesResult>('bodies', { serverId: opts.serverId, groupIds: opts.groupIds })
+        const errors = res.servers.filter((s) => s.error).map((s) => `${this.server(s.serverId)?.name ?? s.serverId}: ${tServer(s.error ?? '')}`)
+        if (errors.length) this.syncError = errors.join('; ')
+        fetched += res.servers.reduce((n, s) => n + s.fetched, 0)
+        remaining = res.servers.reduce((n, s) => n + s.remaining, 0)
+        this.syncStatus = t('{n} message texts downloaded, {m} remaining', { n: fetched, m: remaining })
+        if (res.done || res.servers.every((s) => s.locked) || errors.length) break
+      }
+      if (this.syncError) this.toast(t('Download failed: {error}', { error: this.syncError }), 'error')
+      else if (this.bodiesCancelled) this.toast(t('Download stopped: {n} message texts downloaded, {m} remaining', { n: fetched, m: remaining }))
+      else this.toast(t('{n} message texts downloaded', { n: fetched }))
+    } catch (e) {
+      this.syncError = (e as Error).message
+      this.toast(t('Download failed: {error}', { error: this.syncError }), 'error')
+    } finally {
+      this.syncing = false
+      this.downloadingBodies = false
+      window.setTimeout(() => {
+        if (!this.syncing) this.syncStatus = null
+      }, 4000)
+    }
+  }
+
+  /** Stops a running body download after the current round. */
+  cancelBodies(): void {
+    this.bodiesCancelled = true
+    this.syncStatus = t('Stopping…')
   }
 
   // ------------------------------------------------------------------ ui helpers

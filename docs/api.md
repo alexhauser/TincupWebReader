@@ -21,7 +21,7 @@ If `mfaRequired` is true, `POST /api/auth/mfa {code}` with a TOTP or recovery co
 |---|---|
 | `GET /api/session` | Session state, user, prefs, CSRF token, `version` and `build` (deployed git commit or null) |
 | `GET /api/servers` | News servers of the user |
-| `POST /api/servers`, `PUT /api/servers/{id}`, `DELETE /api/servers/{id}` | Manage servers. Password: omit/`null` = keep, `""` = remove |
+| `POST /api/servers`, `PUT /api/servers/{id}`, `DELETE /api/servers/{id}` | Manage servers. Password: omit/`null` = keep, `""` = remove. `downloadBodies: true` downloads missing bodies during the cron run |
 | `POST /api/servers/test` | Test connection settings (body like a server, optional `id` to reuse the stored password) |
 | `POST /api/servers/{id}/groups/refresh` | Download the active group list (LIST) |
 | `GET /api/servers/{id}/groups?filter=&limit=&offset=` | Browse the group list |
@@ -39,6 +39,7 @@ If `mfaRequired` is true, `POST /api/auth/mfa {code}` with a TOTP or recovery co
 | `POST /api/post` | multipart/form-data or JSON: `serverId, newsgroups (comma separated), subject, body, replyTo?, followupTo?, attachments[]` |
 | `GET /api/search?q=&groups=1,2&bodies=1` | Search cached headers (and downloaded bodies) |
 | `POST /api/sync` | `{serverId?, groupIds?}` fetch new headers now. Returns `done:false` when the time budget ran out – call again. |
+| `POST /api/bodies` | `{serverId?, groupIds?}` download the missing bodies of all cached headers (newest first, skipping articles above `body_prefetch_max_bytes`). Returns `{done, servers: [{serverId, done, fetched, gone, remaining, error, locked?}]}`; `done:false` – call again. Articles the server no longer has are counted as `gone` and not retried. |
 
 ## Setup and cron (token protected)
 
@@ -53,7 +54,7 @@ parameter or as `token` field in the JSON body. An empty token in `config.php` d
 | `POST /api/setup/opcache-reset` | setup | Clears PHP's opcache so freshly uploaded code is used at once; `{reset}` (false if opcache is off or the reset is not allowed) |
 | `POST /api/setup/admin` | setup | `{email, displayName, password}` creates the first administrator (only while no user exists) |
 | `POST /api/setup/reset-password` | setup | `{email, password, disableTotp}` sets a new password and logs out all sessions |
-| `GET` or `POST /api/cron?token=...` | cron | One cron run (sync due servers, daily purge); `?all=1` ignores sync intervals |
+| `GET` or `POST /api/cron?token=...` | cron | One cron run (sync due servers, then download missing bodies for servers with `downloadBodies`, daily purge); `?all=1` ignores sync intervals |
 
 ## Synchronising client state (Android app)
 

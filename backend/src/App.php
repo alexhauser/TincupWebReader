@@ -55,6 +55,7 @@ final class App
             'message_id_domain' => null,
             'retention_days' => 180,
             'body_retention_days' => 60,
+            'body_prefetch_max_bytes' => 1000000,
             'web_sync_budget' => 20,
             'setup_token' => '',
             'cron_token' => '',

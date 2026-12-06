@@ -9,8 +9,9 @@ use Tincup\Service\ServerService;
 
 /**
  * One cron run: syncs every server whose sync interval has elapsed (oldest first) until the time
- * budget is used up, then purges old cache data once a day. Used by bin/sync.php (CLI cron) and
- * by GET /api/cron (URL cron, for hosts without shell access).
+ * budget is used up, spends the remaining time downloading missing article bodies of servers with
+ * `download_bodies` enabled, then purges old cache data once a day. Used by bin/sync.php (CLI cron)
+ * and by GET /api/cron (URL cron, for hosts without shell access).
  */
 final class CronRunner
 {
@@ -20,15 +21,17 @@ final class CronRunner
 
     /**
      * @param callable(string):void|null $log
-     * @return array{locked:bool, servers:array<int,array>, purged:?array, seconds:float}
+     * @return array{locked:bool, servers:array<int,array>, bodies:array<int,array>, purged:?array, seconds:float}
      */
     public function run(int $budget, bool $all = false, ?callable $log = null): array
     {
         $started = microtime(true);
         $db = $this->app->db();
-        $sync = new SyncService($db, new ServerService($this->app, new ChangeLog($db)));
+        $servers = new ServerService($this->app, new ChangeLog($db));
+        $sync = new SyncService($db, $servers);
+        $bodies = new BodyFetcher($db, $servers, (int)$this->app->config('body_prefetch_max_bytes'));
         $deadline = $started + $budget;
-        $out = ['locked' => false, 'servers' => [], 'purged' => null, 'seconds' => 0.0];
+        $out = ['locked' => false, 'servers' => [], 'bodies' => [], 'purged' => null, 'seconds' => 0.0];
 
         if (!$sync->acquireLock('cron', $budget + 60)) {
             $log && $log('Another sync run is active.');
@@ -53,6 +56,24 @@ final class CronRunner
                 $out['servers'][] = ['id' => (int)$server['id'], 'newArticles' => $r['newArticles'], 'done' => $r['done'], 'error' => $r['error']];
                 $log && $log(sprintf('[%s] server #%d %s: %d new%s%s', gmdate('c'), $server['id'], $server['host'], $r['newArticles'],
                     $r['done'] ? '' : ' (incomplete)', $r['error'] ? ' ERROR: ' . $r['error'] : ''));
+            }
+            // Bodies: only articles within the body retention period, otherwise purged bodies would
+            // be downloaded again by the next run.
+            $bodyDays = (int)$this->app->config('body_retention_days');
+            $minDate = $bodyDays > 0 ? $now - $bodyDays * 86400 : 0;
+            foreach ($rows as $server) {
+                if (!(int)($server['download_bodies'] ?? 0)) {
+                    continue;
+                }
+                if (microtime(true) >= $deadline) {
+                    break;
+                }
+                $r = $bodies->fetchServer($server, $deadline, null, $minDate);
+                $out['bodies'][] = ['id' => (int)$server['id']] + $r;
+                if ($r['fetched'] || $r['gone'] || $r['error']) {
+                    $log && $log(sprintf('[%s] server #%d %s: %d bodies, %d gone, %d remaining%s', gmdate('c'), $server['id'], $server['host'],
+                        $r['fetched'], $r['gone'], $r['remaining'], $r['error'] ? ' ERROR: ' . $r['error'] : ''));
+                }
             }
             if ($sync->acquireLock('purge', 86400)) {
                 $out['purged'] = (new Purger($db))->purge((int)$this->app->config('retention_days'), (int)$this->app->config('body_retention_days'));

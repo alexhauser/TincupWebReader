@@ -53,6 +53,7 @@ export interface Server {
   maxArticles: number
   syncEnabled: boolean
   syncInterval: number
+  downloadBodies: boolean
   lastSyncAt: number | null
   lastSyncError: string | null
   groupsListedAt: number | null
@@ -154,6 +155,19 @@ export interface SearchResult {
   groupId: number
   groupName: string
   snippet: string | null
+}
+
+export interface BodiesResult {
+  done: boolean
+  servers: {
+    serverId: number
+    done: boolean
+    fetched: number
+    gone: number
+    remaining: number
+    error: string | null
+    locked?: boolean
+  }[]
 }
 
 export interface SyncResult {
