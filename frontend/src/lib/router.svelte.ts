@@ -79,8 +79,9 @@ export function href(route: Route): string {
 }
 
 interface HistoryState {
-  /** Position in the app's back stack: 1 = root entry (the thread list). */
-  depth: number
+  /** Position in the app's back stack: 1 = root entry (the thread list). Named stackDepth because the
+   * `depth` written by 0.3.0 could be wrong and must not be trusted. */
+  stackDepth: number
 }
 
 class Router {
@@ -89,33 +90,41 @@ class Router {
   private depth = 1
   /** Route that replaces the root entry once history.go() has returned there. */
   private pendingRoot: Route | null = null
+  /** Runs if a history traversal produced no popstate (e.g. the stored depth was wrong). */
+  private missTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor() {
     const state = history.state as Partial<HistoryState> | null
-    if (typeof state?.depth === 'number') this.depth = state.depth
-    else history.replaceState({ depth: 1 } satisfies HistoryState, '')
+    if (typeof state?.stackDepth === 'number') this.depth = Math.max(1, Math.min(state.stackDepth, history.length))
+    history.replaceState({ stackDepth: this.depth } satisfies HistoryState, '')
     window.addEventListener('popstate', () => this.onPopState())
     document.addEventListener('click', (e) => this.onClick(e))
   }
 
   private onPopState(): void {
+    clearTimeout(this.missTimer)
+    this.missTimer = undefined
     const state = history.state as Partial<HistoryState> | null
-    if (typeof state?.depth === 'number') {
-      this.depth = state.depth
-    } else {
-      // URL edited by hand: a new entry on top
-      this.depth++
-      history.replaceState({ depth: this.depth } satisfies HistoryState, '')
-    }
+    // Entries without our state (from an older app version, or a URL edited by hand) can't be placed in
+    // the back stack: treat them as a root, so "back" from there never traverses into unknown history.
+    this.depth = typeof state?.stackDepth === 'number' ? state.stackDepth : 1
     const pending = this.pendingRoot
     this.pendingRoot = null
-    if (pending) {
-      const h = href(pending)
-      history.replaceState({ depth: this.depth } satisfies HistoryState, '', h)
-      this.route = parse(h)
-    } else {
-      this.route = parse(location.hash)
-    }
+    const h = pending ? href(pending) : undefined
+    history.replaceState({ stackDepth: this.depth } satisfies HistoryState, '', h)
+    this.route = parse(h ?? location.hash)
+  }
+
+  /** history.go(delta), with `onMiss` as the fallback if no popstate follows (nothing to go back to). */
+  private traverse(delta: number, onMiss: () => void): void {
+    clearTimeout(this.missTimer)
+    this.missTimer = setTimeout(() => {
+      this.missTimer = undefined
+      this.pendingRoot = null
+      this.depth = 1
+      onMiss()
+    }, 400)
+    history.go(delta)
   }
 
   /** Routes clicks on internal links through go(), so they follow the back-stack policy. */
@@ -132,24 +141,32 @@ class Router {
   go(route: Route, replace = false): void {
     const h = href(route)
     const mode = replace ? 'replace' : navMode(this.route, route)
-    if (mode === 'root' && this.depth > 1) {
-      // Back to the root entry, which onPopState() then replaces with the target
+    if (mode === 'root' && (this.depth > 1 || this.missTimer !== undefined)) {
+      // Back to the root entry, which onPopState() then replaces with the target. While a traversal is
+      // already under way, only the target changes (a second history.go() would overshoot).
       this.pendingRoot = route
-      history.go(1 - this.depth)
+      if (this.missTimer === undefined) {
+        this.traverse(1 - this.depth, () => {
+          history.replaceState({ stackDepth: 1 } satisfies HistoryState, '', h)
+          this.route = parse(h)
+        })
+      }
       return
     }
+    this.pendingRoot = null
     if (mode === 'push' && location.hash !== h) {
       this.depth++
-      history.pushState({ depth: this.depth } satisfies HistoryState, '', h)
+      history.pushState({ stackDepth: this.depth } satisfies HistoryState, '', h)
     } else {
-      history.replaceState({ depth: this.depth } satisfies HistoryState, '', h)
+      history.replaceState({ stackDepth: this.depth } satisfies HistoryState, '', h)
     }
     this.route = parse(h)
   }
 
   /** Goes back to the previous screen, or to `fallback` if there is none (e.g. opened via a link). */
   back(fallback: Route): void {
-    if (this.depth > 1) history.back()
+    if (this.missTimer !== undefined) return // already going back
+    if (this.depth > 1) this.traverse(-1, () => this.go(fallback, true))
     else this.go(fallback, true)
   }
 }
