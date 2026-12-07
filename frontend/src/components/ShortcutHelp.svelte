@@ -1,6 +1,10 @@
 <script lang="ts">
   import { t } from '../lib/i18n'
   import { store } from '../lib/store.svelte'
+  import { onCloseRequest } from '../lib/closeRequest'
+
+  // System back gesture closes the help (the component only exists while it is open)
+  $effect(() => onCloseRequest(() => (store.helpOpen = false)))
 
   const shortcuts: [string[], string][] = [
     [['j'], 'Next article'],

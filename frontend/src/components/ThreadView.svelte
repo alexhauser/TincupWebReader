@@ -1,6 +1,5 @@
 <script lang="ts">
   import { store } from '../lib/store.svelte'
-  import { router } from '../lib/router.svelte'
   import { nav } from '../lib/nav.svelte'
   import { t } from '../lib/i18n'
   import Icon from './Icon.svelte'
@@ -23,7 +22,7 @@
 
 <div class="view">
   <header class="bar">
-    <button class="icon-btn" aria-label={t('Back')} onclick={() => router.go({ name: 'group', groupId })}><Icon name="back" /></button>
+    <button class="icon-btn" aria-label={t('Back')} onclick={() => nav.up()}><Icon name="back" /></button>
     <div class="title grow">
       <div class="name truncate">{subject}</div>
       <div class="sub">{t('{n} articles', { n: items.length })}{unread ? ' · ' + t('{n} unread', { n: unread }) : ''}</div>

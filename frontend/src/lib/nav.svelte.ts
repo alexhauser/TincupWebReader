@@ -1,7 +1,7 @@
 // Responsive layout flags and navigation actions shared by components and keyboard shortcuts.
 import { api } from './api'
 import { t } from './i18n'
-import { router } from './router.svelte'
+import { router, type Route } from './router.svelte'
 import { store } from './store.svelte'
 import type { ThreadSummary } from './types'
 
@@ -130,33 +130,36 @@ class Nav {
     router.go({ name: 'compose', groupId: gid ?? undefined })
   }
 
-  /** Goes one level up: article -> thread/group, thread -> group, group -> drawer. */
+  /** The screen "back" leads to when there is no previous history entry (opened via a link). */
+  parentRoute(): Route {
+    const r = router.route
+    switch (r.name) {
+      case 'article':
+        if (this.mobile && store.threadItems.length > 1 && store.article) {
+          return { name: 'thread', groupId: r.groupId, root: store.article.root }
+        }
+        return { name: 'group', groupId: r.groupId }
+      case 'thread':
+        return { name: 'group', groupId: r.groupId }
+      default: {
+        const gid = store.prefs.activeGroupId
+        return gid && store.group(gid) ? { name: 'group', groupId: gid } : { name: 'home' }
+      }
+    }
+  }
+
+  /** Back to the previous screen (like Android's back button); on the thread list: toggles the drawer. */
   up(): void {
     if (store.helpOpen) {
       store.helpOpen = false
       return
     }
     const r = router.route
-    switch (r.name) {
-      case 'article':
-        if (this.mobile && store.threadItems.length > 1 && store.article) {
-          router.go({ name: 'thread', groupId: r.groupId, root: store.article.root })
-        } else {
-          router.go({ name: 'group', groupId: r.groupId })
-        }
-        break
-      case 'thread':
-        router.go({ name: 'group', groupId: r.groupId })
-        break
-      case 'group':
-      case 'home':
-        if (!this.wide) store.drawerOpen = !store.drawerOpen
-        break
-      default: {
-        const gid = store.prefs.activeGroupId
-        router.go(gid && store.group(gid) ? { name: 'group', groupId: gid } : { name: 'home' })
-      }
+    if (r.name === 'group' || r.name === 'home') {
+      if (!this.wide) store.drawerOpen = !store.drawerOpen
+      return
     }
+    router.back(this.parentRoute())
   }
 }
 

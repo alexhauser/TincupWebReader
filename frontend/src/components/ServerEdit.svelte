@@ -109,8 +109,8 @@
         : await api.post<Server>('servers', data)
       await store.loadAll()
       store.toast(t('Saved.'))
-      if (!existing) router.go({ name: 'subscribe', serverId: saved.id })
-      else router.go({ name: 'servers' })
+      if (!existing) router.go({ name: 'subscribe', serverId: saved.id }, true)
+      else router.back({ name: 'servers' })
     } catch (err) {
       error = (err as Error).message
     } finally {
@@ -124,7 +124,7 @@
     try {
       await api.del(`servers/${existing.id}`)
       await store.loadAll()
-      router.go({ name: 'servers' })
+      router.back({ name: 'servers' })
     } catch (e) {
       store.toast((e as Error).message, 'error')
     }
@@ -132,7 +132,7 @@
 </script>
 
 <div class="page-wrap">
-  <PageHeader title={isNew ? t('Add server') : t('Edit server')} back={() => router.go({ name: 'servers' })}>
+  <PageHeader title={isNew ? t('Add server') : t('Edit server')} back={() => router.back({ name: 'servers' })}>
     {#snippet actions()}
       {#if existing}
         <button class="icon-btn" title={t('Delete server')} aria-label={t('Delete server')} onclick={remove}><Icon name="delete" /></button>

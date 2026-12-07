@@ -1,4 +1,5 @@
 // Hash based router (works on any static host without rewrite rules).
+import { navMode } from './backstack'
 
 export type Route =
   | { name: 'home' }
@@ -77,25 +78,79 @@ export function href(route: Route): string {
   }
 }
 
+interface HistoryState {
+  /** Position in the app's back stack: 1 = root entry (the thread list). */
+  depth: number
+}
+
 class Router {
   route = $state<Route>(parse(location.hash))
+  /** Depth of the current history entry, see navMode() for how entries are pushed/replaced. */
+  private depth = 1
+  /** Route that replaces the root entry once history.go() has returned there. */
+  private pendingRoot: Route | null = null
 
   constructor() {
-    window.addEventListener('hashchange', () => {
+    const state = history.state as Partial<HistoryState> | null
+    if (typeof state?.depth === 'number') this.depth = state.depth
+    else history.replaceState({ depth: 1 } satisfies HistoryState, '')
+    window.addEventListener('popstate', () => this.onPopState())
+    document.addEventListener('click', (e) => this.onClick(e))
+  }
+
+  private onPopState(): void {
+    const state = history.state as Partial<HistoryState> | null
+    if (typeof state?.depth === 'number') {
+      this.depth = state.depth
+    } else {
+      // URL edited by hand: a new entry on top
+      this.depth++
+      history.replaceState({ depth: this.depth } satisfies HistoryState, '')
+    }
+    const pending = this.pendingRoot
+    this.pendingRoot = null
+    if (pending) {
+      const h = href(pending)
+      history.replaceState({ depth: this.depth } satisfies HistoryState, '', h)
+      this.route = parse(h)
+    } else {
       this.route = parse(location.hash)
-    })
+    }
+  }
+
+  /** Routes clicks on internal links through go(), so they follow the back-stack policy. */
+  private onClick(e: MouseEvent): void {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    const a = (e.target as Element | null)?.closest?.('a')
+    if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return
+    const h = a.getAttribute('href')
+    if (!h?.startsWith('#/')) return
+    e.preventDefault()
+    this.go(parse(h))
   }
 
   go(route: Route, replace = false): void {
     const h = href(route)
-    if (replace) {
-      history.replaceState(history.state, '', h)
-      this.route = parse(h)
-    } else if (location.hash !== h) {
-      location.hash = h
-    } else {
-      this.route = parse(h)
+    const mode = replace ? 'replace' : navMode(this.route, route)
+    if (mode === 'root' && this.depth > 1) {
+      // Back to the root entry, which onPopState() then replaces with the target
+      this.pendingRoot = route
+      history.go(1 - this.depth)
+      return
     }
+    if (mode === 'push' && location.hash !== h) {
+      this.depth++
+      history.pushState({ depth: this.depth } satisfies HistoryState, '', h)
+    } else {
+      history.replaceState({ depth: this.depth } satisfies HistoryState, '', h)
+    }
+    this.route = parse(h)
+  }
+
+  /** Goes back to the previous screen, or to `fallback` if there is none (e.g. opened via a link). */
+  back(fallback: Route): void {
+    if (this.depth > 1) history.back()
+    else this.go(fallback, true)
   }
 }
 

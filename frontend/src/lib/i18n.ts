@@ -8,6 +8,7 @@ const de: Record<string, string> = {
   'Delete': 'Löschen',
   'Close': 'Schließen',
   'Back': 'Zurück',
+  'Press back again to exit.': 'Nochmal Zurück drücken zum Beenden.',
   'Yes': 'Ja',
   'No': 'Nein',
   'OK': 'OK',

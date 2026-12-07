@@ -4,6 +4,7 @@
   import { store } from '../lib/store.svelte'
   import { router } from '../lib/router.svelte'
   import { nav } from '../lib/nav.svelte'
+  import { onCloseRequest } from '../lib/closeRequest'
   import { t } from '../lib/i18n'
   import { longDate, shortDate } from '../lib/format'
   import { formatSize, quoteForReply, removeExcessLineBreaks, replySubject } from '../lib/text'
@@ -149,10 +150,21 @@
   }
 
   function goBack() {
-    if (replyTo && groupId) router.go({ name: 'article', groupId, articleId: replyTo })
-    else if (groupId) router.go({ name: 'group', groupId })
+    if (replyTo && groupId) router.back({ name: 'article', groupId, articleId: replyTo })
+    else if (groupId) router.back({ name: 'group', groupId })
     else nav.up()
   }
+
+  // System back gesture: ask before dropping a changed message (re-armed if the user keeps it)
+  let backArmed = $state(0)
+  $effect(() => {
+    void backArmed
+    if (body === initialBody && !files.length) return
+    return onCloseRequest(async () => {
+      await discard()
+      backArmed++
+    })
+  })
 
   async function discard() {
     if (body !== initialBody || files.length) {

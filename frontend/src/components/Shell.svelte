@@ -4,6 +4,7 @@
   import { router } from '../lib/router.svelte'
   import { t } from '../lib/i18n'
   import { nav } from '../lib/nav.svelte'
+  import { onCloseRequest } from '../lib/closeRequest'
   import Sidebar from './Sidebar.svelte'
   import ThreadList from './ThreadList.svelte'
   import ThreadView from './ThreadView.svelte'
@@ -40,6 +41,7 @@
 
   onDestroy(() => {
     clearInterval(timer)
+    clearTimeout(exitTimer)
     document.removeEventListener('visibilitychange', refreshIfStale)
   })
 
@@ -109,6 +111,25 @@
     const root = activeRoot
     // Desktop: the list stays visible, so let the click settle before the left thread collapses
     if (root !== undefined) untrack(() => store.setActiveThread(root, { delay: nav.mobile ? 0 : LEAVE_DELAY_MS }))
+  })
+
+  // System back gesture, as in the Android app: on the thread list (root) it toggles the drawer, and a
+  // second back within 2 s leaves the app (no watcher, so the root history entry is left). Elsewhere it
+  // closes an open drawer; otherwise the browser history pops the screen (see backstack.ts).
+  let exitArmed = $state(false)
+  let exitTimer: number | undefined
+  const atRoot = $derived(route.name === 'group' || route.name === 'home')
+  $effect(() => {
+    if (nav.wide || exitArmed) return
+    if (atRoot) {
+      return onCloseRequest(() => {
+        store.drawerOpen = !store.drawerOpen
+        store.toast(t('Press back again to exit.'))
+        exitArmed = true
+        exitTimer = window.setTimeout(() => (exitArmed = false), 2000)
+      })
+    }
+    if (store.drawerOpen) return onCloseRequest(() => (store.drawerOpen = false))
   })
 
   // Close the drawer on navigation

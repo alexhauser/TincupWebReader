@@ -11,12 +11,18 @@
 
 <script lang="ts">
   import Icon from './Icon.svelte'
+  import { onCloseRequest } from '../lib/closeRequest'
 
   let { items, label, icon = 'more' }: { items: MenuItem[]; label: string; icon?: string } = $props()
 
   let open = $state(false)
   let root: HTMLElement | undefined = $state()
   let flipUp = $state(false)
+
+  // System back gesture closes the menu
+  $effect(() => {
+    if (open) return onCloseRequest(() => (open = false))
+  })
 
   function toggle(e: MouseEvent) {
     e.stopPropagation()

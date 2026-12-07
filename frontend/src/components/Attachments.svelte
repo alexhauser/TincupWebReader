@@ -4,11 +4,17 @@
   import { formatSize } from '../lib/text'
   import type { Attachment } from '../lib/types'
   import Icon from './Icon.svelte'
+  import { onCloseRequest } from '../lib/closeRequest'
 
   let { attachments, articleId, showImages }: { attachments: Attachment[]; articleId: number; showImages: boolean } = $props()
 
   const images = $derived(showImages ? attachments.filter((a) => a.isImage) : [])
   let zoomed = $state<Attachment | null>(null)
+
+  // System back gesture closes the zoomed image
+  $effect(() => {
+    if (zoomed) return onCloseRequest(() => (zoomed = null))
+  })
 
   const src = (a: Attachment, download = false) => api.url(`articles/${articleId}/attachments/${a.id}`, { download })
 </script>
