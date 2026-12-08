@@ -12,7 +12,7 @@ final class App
 {
     /** Release version (semantic versioning). Bumped by `php deploy/deploy.php release`, which also
      * updates frontend/package.json and tags the commit. */
-    public const VERSION = '0.3.1';
+    public const VERSION = '0.3.2';
     public const USER_AGENT = 'Tincup Web Reader/' . self::VERSION;
 
     private ?Db $db = null;
