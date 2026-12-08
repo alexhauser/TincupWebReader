@@ -12,8 +12,12 @@
     return r.name === 'group' || r.name === 'thread' || r.name === 'article' ? r.groupId : null
   })
 
+  // "Hide read" keeps the current group listed, and on pages without one (settings, subscribe, …) the
+  // last used group, so there is always a way back to the thread list even when everything is read.
+  const keepGroupId = $derived(activeGroupId ?? store.prefs.activeGroupId ?? null)
+
   function groupsOf(server: Server): Group[] {
-    return store.groups.filter((g) => g.serverId === server.id && (!store.prefs.hideRead || g.unread > 0 || g.id === activeGroupId))
+    return store.groups.filter((g) => g.serverId === server.id && (!store.prefs.hideRead || g.unread > 0 || g.id === keepGroupId))
   }
 
   function unreadOf(server: Server): number {
