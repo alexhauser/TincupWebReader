@@ -138,6 +138,25 @@
     if (!nav.wide) store.drawerOpen = false
   })
 
+  // Mobile + "Hide read": going back onto a screen with nothing left to read skips it (fully read
+  // thread → on to the thread list) or opens the drawer (empty thread list → pick another group).
+  // Runs once per arrival (only `route` is tracked), so marking a thread read while viewing it doesn't
+  // move the user. Declared after the drawer-closing effect so that one cannot undo the opening.
+  $effect(() => {
+    const r = route
+    untrack(() => {
+      if (!nav.mobile || !router.viaBack || !store.prefs.hideRead) return
+      if (r.name === 'thread') {
+        if (store.threadRoot === r.root && !store.threadLoading && store.threadItems.length > 0
+          && store.threadItems.every((i) => i.isRead)) nav.up()
+      } else if (r.name === 'group') {
+        if (store.threadsGroupId === r.groupId && !store.threadsLoading && store.threads.length === 0) {
+          store.drawerOpen = true
+        }
+      }
+    })
+  })
+
   function isTyping(e: KeyboardEvent): boolean {
     const el = e.target as HTMLElement | null
     return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))

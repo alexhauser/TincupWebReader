@@ -86,6 +86,8 @@ interface HistoryState {
 
 class Router {
   route = $state<Route>(parse(location.hash))
+  /** Whether the current screen was reached by going back (not by opening it). */
+  viaBack = $state(false)
   /** Depth of the current history entry, see navMode() for how entries are pushed/replaced. */
   private depth = 1
   /** Route that replaces the root entry once history.go() has returned there. */
@@ -112,6 +114,8 @@ class Router {
     this.pendingRoot = null
     const h = pending ? href(pending) : undefined
     history.replaceState({ stackDepth: this.depth } satisfies HistoryState, '', h)
+    // A traversal that completes a 'root' navigation (switching the group) is not a "back"
+    this.viaBack = !pending
     this.route = parse(h ?? location.hash)
   }
 
@@ -148,12 +152,14 @@ class Router {
       if (this.missTimer === undefined) {
         this.traverse(1 - this.depth, () => {
           history.replaceState({ stackDepth: 1 } satisfies HistoryState, '', h)
+          this.viaBack = false
           this.route = parse(h)
         })
       }
       return
     }
     this.pendingRoot = null
+    this.viaBack = false
     if (mode === 'push' && location.hash !== h) {
       this.depth++
       history.pushState({ stackDepth: this.depth } satisfies HistoryState, '', h)
@@ -166,8 +172,13 @@ class Router {
   /** Goes back to the previous screen, or to `fallback` if there is none (e.g. opened via a link). */
   back(fallback: Route): void {
     if (this.missTimer !== undefined) return // already going back
-    if (this.depth > 1) this.traverse(-1, () => this.go(fallback, true))
-    else this.go(fallback, true)
+    if (this.depth > 1) this.traverse(-1, () => this.backTo(fallback))
+    else this.backTo(fallback)
+  }
+
+  private backTo(fallback: Route): void {
+    this.go(fallback, true)
+    this.viaBack = true
   }
 }
 
