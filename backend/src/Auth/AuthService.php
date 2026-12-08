@@ -204,10 +204,11 @@ final class AuthService
     {
         $auth = $req->header('authorization');
         if ($auth !== null && preg_match('/^Bearer\s+(\S+)$/i', $auth, $m)) {
-            $row = $this->db->one('SELECT t.id AS token_id, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?', [hash('sha256', $m[1])]);
+            $row = $this->db->one('SELECT t.id AS token_id, t.scope AS token_scope, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?', [hash('sha256', $m[1])]);
             if ($row && !(int)$row['disabled']) {
                 $this->db->exec('UPDATE api_tokens SET last_used = ? WHERE id = ?', [time(), $row['token_id']]);
-                unset($row['token_id']);
+                $req->tokenScope = (string)$row['token_scope'];
+                unset($row['token_id'], $row['token_scope']);
                 $req->user = $row;
                 return true;
             }
@@ -333,17 +334,26 @@ final class AuthService
 
     // ---------------------------------------------------------------- API tokens
 
-    /** @return array{id:int, token:string} */
-    public function createApiToken(int $userId, string $name): array
+    public const TOKEN_SCOPES = ['full', 'mcp'];
+
+    /**
+     * @param string $scope 'full' (whole API) or 'mcp' (only the read-only MCP endpoint)
+     * @return array{id:int, token:string, scope:string}
+     */
+    public function createApiToken(int $userId, string $name, string $scope = 'full'): array
     {
+        if (!in_array($scope, self::TOKEN_SCOPES, true)) {
+            throw new HttpException(422, 'invalid_scope', 'Unknown token scope');
+        }
         $token = 'tcp_' . bin2hex(random_bytes(24));
         $id = $this->db->insert('api_tokens', [
             'user_id' => $userId,
             'name' => mb_substr($name !== '' ? $name : 'API token', 0, 100),
             'token_hash' => hash('sha256', $token),
+            'scope' => $scope,
             'created_at' => time(),
         ]);
-        return ['id' => $id, 'token' => $token];
+        return ['id' => $id, 'token' => $token, 'scope' => $scope];
     }
 
     // ---------------------------------------------------------------- invites

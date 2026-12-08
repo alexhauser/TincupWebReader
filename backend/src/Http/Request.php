@@ -10,6 +10,8 @@ final class Request
     public ?array $user = null;
     /** Current session row, null for bearer-token requests. */
     public ?array $session = null;
+    /** Scope of the bearer token ('full' or 'mcp'), null for session and anonymous requests. */
+    public ?string $tokenScope = null;
 
     /**
      * @param array<string,string> $headers lowercase names

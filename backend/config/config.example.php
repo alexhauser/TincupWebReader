@@ -48,4 +48,8 @@ return [
 
     // Max upload size for attachments when posting (bytes).
     'max_upload_bytes' => 4 * 1024 * 1024,
+
+    // Time budget (seconds) the MCP connector (/api/mcp) may spend downloading missing article
+    // bodies per request; articles not fetched in time are listed without body.
+    'mcp_fetch_budget' => 15,
 ];

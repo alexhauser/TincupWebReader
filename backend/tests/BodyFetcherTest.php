@@ -93,4 +93,33 @@ final class BodyFetcherTest extends TestCase
         $fetcher->storeBody($id('<2@x>'), "Subject: S\r\n\r\nback\r\n");
         $this->assertSame(0, (int)$db->value('SELECT body_gone FROM articles WHERE id = ?', [$id('<2@x>')]));
     }
+
+    public function testFetchesSpecificArticles(): void
+    {
+        $db = $this->k->app->db();
+        $userId = (int)$db->value('SELECT id FROM users');
+        $server = $this->k->servers->create($userId, [
+            'host' => '127.0.0.1', 'port' => (int)file_get_contents($this->portFile),
+            'username' => 'alice', 'password' => 's3cret',
+        ]);
+        $sid = (int)$server['id'];
+        $db->insert('newsgroups', ['server_id' => $sid, 'name' => 'alt.test', 'subscribed' => 1]);
+        $gid = (int)$db->value('SELECT id FROM newsgroups');
+        $ov = static fn($n, $id, $bytes) => [
+            'number' => $n, 'subject' => 'S', 'from' => 'A <a@x>', 'date' => 'Mon, 1 Jan 2024 10:00:00 +0000',
+            'message_id' => $id, 'references' => '', 'bytes' => $bytes, 'lines' => 3, 'xref' => '',
+        ];
+        $this->k->sync->storeOverview($sid, $gid, [$ov(1, '<1@x>', 100), $ov(2, '<2@x>', 100), $ov(3, '<big@x>', 5000000)]);
+        $rows = $db->all('SELECT id, message_id, bytes FROM articles ORDER BY id');
+        $fetcher = new BodyFetcher($db, $this->k->servers, 1000000);
+
+        // Deadline already reached: no connection at all
+        $this->assertSame(['fetched' => 0, 'gone' => 0, 'error' => null], $fetcher->fetchArticles($this->k->servers->get($userId, $sid), $rows, microtime(true)));
+
+        $r = $fetcher->fetchArticles($this->k->servers->get($userId, $sid), $rows, microtime(true) + 20);
+        $this->assertSame(['fetched' => 1, 'gone' => 1, 'error' => null], $r);
+        $this->assertStringContainsString('Line one', (string)$db->value('SELECT search_text FROM article_bodies WHERE article_id = ?', [$rows[0]['id']]));
+        $this->assertSame(1, (int)$db->value('SELECT body_gone FROM articles WHERE id = ?', [$rows[1]['id']]));
+        $this->assertSame(0, (int)$db->value('SELECT COUNT(*) FROM article_bodies WHERE article_id = ?', [$rows[2]['id']]));
+    }
 }

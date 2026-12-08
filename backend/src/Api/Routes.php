@@ -8,6 +8,7 @@ use Tincup\Http\HttpException;
 use Tincup\Http\Request;
 use Tincup\Http\Response;
 use Tincup\Http\Router;
+use Tincup\Mcp\McpServer;
 
 final class Routes
 {
@@ -164,12 +165,18 @@ final class Routes
         $r->get('/api/me/tokens', fn(Request $req) => array_map(static fn($t) => [
             'id' => (int)$t['id'], 'name' => $t['name'], 'createdAt' => (int)$t['created_at'],
             'lastUsed' => $t['last_used'] !== null ? (int)$t['last_used'] : null,
+            'scope' => $t['scope'],
         ], $db->all('SELECT * FROM api_tokens WHERE user_id = ? ORDER BY id', [$req->userId()])));
-        $r->post('/api/me/tokens', fn(Request $req) => $k->auth->createApiToken($req->userId(), $req->str('name')));
+        $r->post('/api/me/tokens', fn(Request $req) => $k->auth->createApiToken($req->userId(), $req->str('name'), $req->str('scope', 'full')));
         $r->delete('/api/me/tokens/{id}', function (Request $req, array $p) use ($db) {
             $db->exec('DELETE FROM api_tokens WHERE id = ? AND user_id = ?', [(int)$p['id'], $req->userId()]);
             return ['ok' => true];
         });
+
+        // ------------------------------------------------------------ MCP connector (Claude)
+
+        // AUTH_NONE: the MCP server authenticates bearer tokens itself (no cookies, own 401 response).
+        $r->post(McpServer::PATH, fn(Request $req) => $k->mcp->handle($req), Router::AUTH_NONE);
 
         // ------------------------------------------------------------ admin
 

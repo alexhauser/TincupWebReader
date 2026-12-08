@@ -61,6 +61,7 @@ final class App
             'cron_token' => '',
             'cron_budget' => 45,
             'max_upload_bytes' => 4 * 1024 * 1024,
+            'mcp_fetch_budget' => 15,
         ];
     }
 

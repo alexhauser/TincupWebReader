@@ -119,6 +119,46 @@ final class BodyFetcher
         return $result;
     }
 
+    /**
+     * Downloads the bodies of specific articles of one server (in the given order) until the deadline.
+     * Articles above the size limit are skipped. Opens its own connection only if there is work.
+     * @param array<int, array{id:int|string, message_id:string, bytes?:int|string}> $articles
+     * @return array{fetched:int, gone:int, error:?string}
+     */
+    public function fetchArticles(array $server, array $articles, float $deadline): array
+    {
+        $result = ['fetched' => 0, 'gone' => 0, 'error' => null];
+        if ($this->maxBytes > 0) {
+            $articles = array_filter($articles, fn($a) => (int)($a['bytes'] ?? 0) <= $this->maxBytes);
+        }
+        $remaining = $deadline - microtime(true);
+        if ($articles === [] || $remaining < 1) {
+            return $result;
+        }
+        $client = $this->servers->client($server, (int)max(3, min(30, ceil($remaining))));
+        try {
+            $client->connect();
+            foreach ($articles as $a) {
+                if (microtime(true) >= $deadline) {
+                    break;
+                }
+                $raw = $client->article($a['message_id']);
+                if ($raw === null) {
+                    $this->markGone((int)$a['id']);
+                    $result['gone']++;
+                    continue;
+                }
+                $this->storeBody((int)$a['id'], $raw);
+                $result['fetched']++;
+            }
+        } catch (\Throwable $e) {
+            $result['error'] = $e->getMessage();
+        } finally {
+            $client->disconnect();
+        }
+        return $result;
+    }
+
     /** Number of articles whose body is still missing. @param int[]|null $groupIds */
     public function remaining(int $serverId, ?array $groupIds = null, int $minDate = 0): int
     {

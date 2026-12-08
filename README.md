@@ -17,6 +17,7 @@ state live on your own server, so every device sees the same state.
 - **Accounts:** you plus invited users, password + optional TOTP two-factor login with recovery codes,
   session management, API tokens for other clients (see [docs/api.md](docs/api.md)).
 - **Interface:** English and German, light and dark theme, installable as a PWA.
+- **Claude connector (MCP):** ask Claude to summarize what is new in your groups (see below).
 
 ## Screenshots
 
@@ -153,11 +154,37 @@ To disable the HTTP setup and cron endpoints, empty `setup_token` or `cron_token
 With SSH access, the scripts in `bin/` (`migrate.php`, `create-user.php`, `invite.php`,
 `reset-password.php`, `sync.php`, `nntp-check.php`) can be used instead.
 
+## Using Tincup from Claude (MCP connector)
+
+Tincup has a built-in remote MCP server at `/api/mcp`. Claude can use it to read your subscribed
+groups and summarize what's new. It is read-only and never marks anything as read.
+
+1. In Tincup, go to *Settings → API tokens* and create a token with access **Claude connector (read-only)**.
+   The page then shows a ready-to-copy command.
+2. Add the connector to Claude Code:
+   ```bash
+   claude mcp add --transport http tincup https://nntp.example.com/api/mcp      --header "Authorization: Bearer tcp_…"
+   ```
+   Add `--scope user` to make it available in all your projects.
+3. Ask, for example: *"What's new in de.comp.lang.php since yesterday?"*, or run the prompt
+   `/mcp__tincup__summarize_new` (optional arguments: groups such as `de.comp.*`, and `since`
+   such as `3d`).
+
+Tools: `list_groups`, `get_new_articles` (unread articles, or everything since a date), `get_thread`,
+`get_article` and `search_articles`. Article texts that aren't cached yet are downloaded within a time
+budget, `mcp_fetch_budget`, which defaults to 15 s. Data is only as fresh as the last sync, so a cron
+job helps. To have the texts ready ahead of time, also enable *Also download message texts in the
+background* in the server settings.
+
+Custom connectors in claude.ai (web, desktop and mobile apps) need an OAuth login. Tincup doesn't
+support that yet, so the connector works with Claude Code only for now.
+
 ## Security notes
 
 - Login is throttled per account and IP. Sessions use HttpOnly/SameSite cookies, every
   state-changing request with a session cookie needs a CSRF token, and cross-origin requests are
-  rejected. Other clients authenticate with revocable API tokens (`Authorization: Bearer`).
+  rejected. Other clients authenticate with revocable API tokens (`Authorization: Bearer`). Tokens
+  with the *Claude connector* scope can only call the read-only MCP endpoint.
 - TOTP secrets and NNTP passwords are encrypted with AES-256-GCM using `app_key`.
 - HTML message parts are sanitised (DOMPurify) and rendered in a sandboxed iframe without scripts.
   Remote images are blocked by the Content-Security-Policy.

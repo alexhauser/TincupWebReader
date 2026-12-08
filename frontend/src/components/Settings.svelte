@@ -9,7 +9,8 @@
   import PageHeader from './PageHeader.svelte'
 
   interface SessionRow { id: number; userAgent: string; ip: string; createdAt: number; lastSeen: number; current: boolean }
-  interface TokenRow { id: number; name: string; createdAt: number; lastUsed: number | null }
+  type TokenScope = 'full' | 'mcp'
+  interface TokenRow { id: number; name: string; createdAt: number; lastUsed: number | null; scope: TokenScope }
   interface UserRow { id: number; email: string; displayName: string; isAdmin: boolean; disabled: boolean; totp: boolean; createdAt: number }
   interface InviteRow { id: number; email: string | null; note: string; createdAt: number; expiresAt: number; usedAt: number | null }
 
@@ -32,7 +33,10 @@
   let sessions = $state<SessionRow[]>([])
   let tokens = $state<TokenRow[]>([])
   let tokenName = $state('')
-  let newToken = $state<string | null>(null)
+  let tokenScope = $state<TokenScope>('full')
+  let newToken = $state<{ token: string; scope: TokenScope } | null>(null)
+  const mcpUrl = new URL('./api/mcp', document.baseURI).href
+  const mcpCommand = (token: string) => `claude mcp add --transport http tincup ${mcpUrl} --header "Authorization: Bearer ${token}"`
 
   // Admin
   let users = $state<UserRow[]>([])
@@ -137,8 +141,8 @@
   async function createToken(e: SubmitEvent) {
     e.preventDefault()
     await guard(async () => {
-      const r = await api.post<{ token: string }>('me/tokens', { name: tokenName })
-      newToken = r.token
+      const r = await api.post<{ token: string; scope: TokenScope }>('me/tokens', { name: tokenName, scope: tokenScope })
+      newToken = { token: r.token, scope: r.scope }
       tokenName = ''
       await loadTokens()
     })
@@ -323,27 +327,39 @@
 
       <section class="section card">
         <h2>{t('API tokens')}</h2>
-        <p class="hint">{t('API tokens allow other apps (such as the Tincup Android app) to access your account.')}</p>
+        <p class="hint">{t('API tokens allow other apps (such as the Tincup Android app) to access your account.')}
+          {t('A "Claude connector" token only allows read-only access to your newsgroups through the MCP endpoint, e.g. to let Claude summarize new articles.')}</p>
         {#if newToken}
           <div class="callout">
             <p>{t('Copy this token now. It will not be shown again:')}</p>
-            <code class="secret">{newToken}</code>
-            <button class="btn small" onclick={() => copy(newToken!)}>{t('Copy')}</button>
+            <code class="secret">{newToken.token}</code>
+            <button class="btn small" onclick={() => copy(newToken!.token)}>{t('Copy')}</button>
+            {#if newToken.scope === 'mcp'}
+              <p>{t('Connector URL:')}</p>
+              <code class="secret">{mcpUrl}</code>
+              <p>{t('To add it to Claude Code, run:')}</p>
+              <code class="secret">{mcpCommand(newToken.token)}</code>
+              <button class="btn small" onclick={() => copy(mcpCommand(newToken!.token))}>{t('Copy command')}</button>
+            {/if}
           </div>
         {/if}
         <ul class="rows">
           {#each tokens as tk (tk.id)}
             <li>
               <div class="grow">
-                <div>{tk.name}</div>
+                <div>{tk.name}{#if tk.scope === 'mcp'}<span class="badge muted">{t('Claude connector')}</span>{/if}</div>
                 <div class="hint">{shortDate(tk.createdAt)}{tk.lastUsed ? ' · ' + t('Last active {time}', { time: relativeTime(tk.lastUsed) }) : ''}</div>
               </div>
               <button class="btn small" onclick={() => deleteToken(tk.id)}>{t('Revoke')}</button>
             </li>
           {/each}
         </ul>
-        <form class="row nowrap" onsubmit={createToken}>
-          <input class="input grow" placeholder={t('Token name')} bind:value={tokenName} required />
+        <form class="grid-token" onsubmit={createToken}>
+          <input class="input" placeholder={t('Token name')} bind:value={tokenName} required />
+          <select class="select" bind:value={tokenScope} aria-label={t('Access')}>
+            <option value="full">{t('Full access')}</option>
+            <option value="mcp">{t('Claude connector (read-only)')}</option>
+          </select>
           <button class="btn">{t('Create token')}</button>
         </form>
       </section>
@@ -423,8 +439,9 @@
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
   .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
   .grid-invite { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 10px; }
+  .grid-token { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
   @media (max-width: 640px) {
-    .grid2, .grid3, .grid-invite { grid-template-columns: 1fr; }
+    .grid2, .grid3, .grid-invite, .grid-token { grid-template-columns: 1fr; }
   }
   .nowrap { flex-wrap: nowrap; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
